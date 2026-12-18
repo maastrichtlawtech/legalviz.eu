@@ -16,36 +16,16 @@ npm install
 
 ### CLI setup
 
-Install with `npm install -g legalviz` or run `npx legalviz --help`.
-The `eurlex` alias shares the same cache. See the [standalone CLI guide](../cli/README.md) for cache locations, reuse of
-an old cache and local search index setup. To build the tarball from the
-repository root, install the root development dependencies with `npm ci`,
-then run `node cli/pack.mjs`. No backend installation is needed.
+See the [CLI guide](../cli/README.md) for installation, cache migration and local search.
+To run the source here, use `node bin/eurlex.js --help`.
 
-The packer follows imports from the CLI entry point with esbuild and copies
-the original source files. Declare new external packages in `cli/package.json`.
-Run `bash cli/smoke.sh` to test a clean installation outside the checkout.
-See [npm publishing](../cli/PUBLISHING.md) for release setup.
-
-```bash
-npm install -g ./legalviz-1.0.0.tgz
-legalviz --help
-legalviz --version
-legalviz get 32016R0679 -o gdpr.json
-```
-
-For development in `backend/` after `npm install`:
-
-```bash
-node bin/eurlex.js get 32016R0679
-```
-
-Or link globally to use `eurlex` anywhere:
-
-```bash
-npm link                   # run once from backend/
-eurlex get 32016R0679      # now works globally
-```
+**Publishing.** From the repository root, run `npm ci` and `bash cli/smoke.sh "$PWD/cli"`.
+For the first release, sign in with `npm login` and publish the tested tarball with
+`npm publish ./cli/legalviz-1.0.0.tgz --access public`. The initial merge skips publication.
+Before the next release, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+for `maastrichtlawtech/legalviz.eu`, workflow `publish-cli.yml`, no environment, with direct
+publishing enabled. Merge a stable version increase in `cli/package.json` into `main`
+within two days to validate the configuration. Later bumps publish automatically.
 
 ### API server setup
 
@@ -128,7 +108,7 @@ then publish the new artifacts and bump `DATA_RELEASE_TAG` /
 
 ## CLI
 
-The `legalviz` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
+The `eurlex` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
 
 ```bash
 npx legalviz <command> [options]
@@ -138,18 +118,18 @@ npx legalviz <command> [options]
 
 | Command | Description |
 |---------|-------------|
-| `legalviz get <celex>` | Download a law by CELEX, parse it, output structured JSON |
-| `legalviz fetch <celex>` | Download raw Formex XML (no parsing) |
-| `legalviz parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
-| `legalviz metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
-| `legalviz amendments <celex>` | List amendments and corrigenda |
-| `legalviz implementing <celex>` | List implementing/delegated acts |
-| `legalviz case-law <celex>` | List CJEU judgments that cite the law |
-| `legalviz recital-titles <celex>` | Generate or read cached AI titles for recitals |
-| `legalviz search <query>` | Search the local law metadata cache |
-| `legalviz resolve <text>` | Resolve a legal reference to a CELEX number |
-| `legalviz resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
-| `legalviz list` | List locally cached FMX files |
+| `eurlex get <celex>` | Download a law by CELEX, parse it, output structured JSON |
+| `eurlex fetch <celex>` | Download raw Formex XML (no parsing) |
+| `eurlex parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
+| `eurlex metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
+| `eurlex amendments <celex>` | List amendments and corrigenda |
+| `eurlex implementing <celex>` | List implementing/delegated acts |
+| `eurlex case-law <celex>` | List CJEU judgments that cite the law |
+| `eurlex recital-titles <celex>` | Generate or read cached AI titles for recitals |
+| `eurlex search <query>` | Search the local law metadata cache |
+| `eurlex resolve <text>` | Resolve a legal reference to a CELEX number |
+| `eurlex resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
+| `eurlex list` | List locally cached FMX files |
 
 Every command supports `--help` for detailed usage.
 
@@ -157,36 +137,36 @@ Every command supports `--help` for detailed usage.
 
 ```bash
 # Download & parse laws
-legalviz get 32016R0679                            # GDPR (English, stdout)
-legalviz get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
-legalviz get 32022R2065 | jq '.articles | length'  # count DSA articles
+eurlex get 32016R0679                            # GDPR (English, stdout)
+eurlex get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
+eurlex get 32022R2065 | jq '.articles | length'  # count DSA articles
 
 # Raw XML download
-legalviz fetch 32016R0679 -o gdpr.xml
+eurlex fetch 32016R0679 -o gdpr.xml
 
 # Parse a local file
-legalviz parse gdpr.xml -o gdpr.json
-cat gdpr.xml | legalviz parse | jq '.definitions'
+eurlex parse gdpr.xml -o gdpr.json
+cat gdpr.xml | eurlex parse | jq '.definitions'
 
 # Metadata & related acts
-legalviz metadata 32016R0679
-legalviz amendments 32016R0679
-legalviz implementing 32016R0679
-legalviz case-law 32016R0679
+eurlex metadata 32016R0679
+eurlex amendments 32016R0679
+eurlex implementing 32016R0679
+eurlex case-law 32016R0679
 
 # Optional AI features (requires OPENROUTER_API_KEY or feature-specific keys)
-legalviz recital-titles 32016R0679
+eurlex recital-titles 32016R0679
 
 # Search & resolve
-legalviz search "artificial intelligence" --limit 5
-legalviz resolve "Regulation 2016/679"
-legalviz resolve --actType directive --year 2018 --number 1972
-legalviz resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+eurlex search "artificial intelligence" --limit 5
+eurlex resolve "Regulation 2016/679"
+eurlex resolve --actType directive --year 2018 --number 1972
+eurlex resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
 ```
 
 ### Parsed JSON structure
 
-`legalviz get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
+`eurlex get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
 
 ```json
 {
@@ -469,7 +449,7 @@ There are three ways to consume EU law data from outside JavaScript.
 
 ### Option 1: Call the CLI from a subprocess
 
-With `legalviz` installed globally, run it from any directory. The CLI outputs JSON to stdout.
+The simplest approach — no server needed. The CLI outputs JSON to stdout.
 
 ```python
 import subprocess, json
@@ -494,13 +474,13 @@ Works the same for any command:
 # Metadata
 meta = json.loads(subprocess.run(
     ["legalviz", "metadata", "32016R0679"],
-    capture_output=True, text=True, check=True
+    capture_output=True, text=True
 ).stdout)
 
 # Resolve a reference
 ref = json.loads(subprocess.run(
     ["legalviz", "resolve", "Directive 2018/1972"],
-    capture_output=True, text=True, check=True
+    capture_output=True, text=True
 ).stdout)
 ```
 
@@ -530,7 +510,7 @@ For batch jobs, write JSON files and process them separately:
 ```bash
 # Download multiple laws
 for celex in 32016R0679 32024R1689 32022R1925 32022R2065; do
-  legalviz get "$celex" -o "${celex}.json"
+  eurlex get "$celex" -o "${celex}.json"
 done
 ```
 
@@ -549,7 +529,7 @@ The same patterns work — call the CLI via your language's subprocess API, or m
 ```r
 # R example
 library(jsonlite)
-gdpr <- fromJSON(system("legalviz get 32016R0679", intern = TRUE))
+gdpr <- fromJSON(system("npx legalviz get 32016R0679", intern = TRUE))
 ```
 
 ## Search
@@ -957,7 +937,7 @@ Current test coverage includes:
 | Variable | Description |
 |----------|-------------|
 | `PORT` | Port for the API server. |
-| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. The CLI uses `CACHE_DIR`, then `FMX_DIR`, then its [per-user cache](../cli/README.md#where-downloads-go). |
+| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. See [CLI cache defaults and overrides](../cli/README.md#cache). |
 | `STORAGE_LIMIT_MB` | Max size of the FMX download cache before eviction starts. Default `500`. |
 | `LAW_MIRROR_DIR` | Root of the English raw-law corpus (`laws/` and `laws-html/`) served when EUR-Lex/Cellar is unreachable (#246). Defaults to `backend/search/data`; the Docker image sets `/app/corpus`, extracted from the `CORPUS_RELEASE_TAG` release. Without a corpus there, the fallback is off. |
 | `FMX_DOM_SHIM_RECYCLE` | Parses between replacements of the shared jsdom DOM-shim window used by Formex parsing. jsdom pins every selector-queried XML document to its window, so long-lived processes (API server, build workers) would otherwise retain each parsed act until exit; replacing the window releases them. `0` disables. Default `25`. |

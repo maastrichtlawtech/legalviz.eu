@@ -32,29 +32,27 @@ Go to [legalviz.eu](https://legalviz.eu) and search for any EU law by name, refe
 
 Beyond the web app, this repository includes tools for anyone who wants to work with EU legislation as structured data — useful for legal research, automated analysis, or building your own applications on top of EU law.
 
-The `legalviz` command-line tool lets you download any EU law and get it back as clean, structured JSON instead of raw XML. You can look up metadata (entry into force, amendments, implementing acts), search across legislation by keyword, or resolve a legal reference like "Regulation 2016/679" to its official identifier. A REST API provides the same functionality over HTTP, so you can integrate it into scripts in any language.
+The `eurlex` command-line tool lets you download any EU law and get it back as clean, structured JSON instead of raw XML. You can look up metadata (entry into force, amendments, implementing acts), search across legislation by keyword, or resolve a legal reference like "Regulation 2016/679" to its official identifier. A REST API provides the same functionality over HTTP, so you can integrate it into scripts in any language.
 
-Install the [standalone CLI](cli/README.md) with Node.js 24+ and npm. The `eurlex` alias runs the same commands. For a one-off download, use `npx legalviz get 32016R0679`.
+Install the [LegalViz CLI](cli/README.md) with Node.js 24+. Both `legalviz` and `eurlex` run the same commands.
 
 ```bash
 npm install -g legalviz
-legalviz --help
-legalviz --version
 
 # Download the GDPR as structured JSON
-legalviz get 32016R0679
+eurlex get 32016R0679
 
 # Get the AI Act in German
-legalviz get 32024R1689 --lang DEU
+eurlex get 32024R1689 --lang DEU
 
 # Search after setting SEARCH_CACHE_PATH to a local index
-legalviz search "artificial intelligence"
+eurlex search "artificial intelligence"
 
 # Look up what amended the GDPR
-legalviz amendments 32016R0679
+eurlex amendments 32016R0679
 
 # Resolve a human-readable reference to a CELEX ID
-legalviz resolve "Regulation 2016/679"
+eurlex resolve "Regulation 2016/679"
 ```
 
 See the [full documentation](backend/README.md) for installation and all available commands.

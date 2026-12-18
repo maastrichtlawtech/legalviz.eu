@@ -18,7 +18,12 @@ npm install
 
 See the [standalone CLI guide](../cli/README.md) for cache locations, reuse of
 an old cache and local search index setup. To build the tarball from the
-repository root, run `node cli/pack.mjs`. No backend installation is needed.
+repository root, install the root development dependencies with `npm ci`,
+then run `node cli/pack.mjs`. No backend installation is needed.
+
+The packer follows imports from the CLI entry point with esbuild and copies
+the original source files. Declare new external packages in `cli/package.json`.
+Run `bash cli/smoke.sh` to test a clean installation outside the checkout.
 
 ```bash
 npm install -g ./eurlex-1.0.0.tgz

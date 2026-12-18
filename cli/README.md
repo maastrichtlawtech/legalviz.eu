@@ -51,6 +51,6 @@ installed, unset `DATA_SQLITE_PATH` and use the JSON index.
 
 ## Licence
 
-The included LICENSE contains the repository's GPLv3 text. The backend manifest
-declares MIT. This discrepancy needs maintainer clarification before publication.
-Packaging the CLI does not change either declaration.
+Like the rest of LegalViz, the CLI is licensed under the GNU Affero General
+Public License version 3 only (`AGPL-3.0-only`). See LICENSE in the tarball
+or [read the licence online](https://github.com/maastrichtlawtech/legalviz.eu/blob/main/LICENSE).

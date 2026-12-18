@@ -2,7 +2,21 @@
 
 The public URL stays `https://api.legalviz.eu/mcp`. The Worker answers pings, initialisation, the initialised notification, tool listing, preflight and known unsupported probes. Tool calls, batches, unfamiliar messages and unrelated paths go to the existing origin. No database, environment variables, analytics token or Railway deployment are required.
 
-## Prepare the file
+## Automatic updates from GitHub Actions
+
+After the first dashboard deployment, configure [repository Actions settings](https://github.com/maastrichtlawtech/legalviz.eu/settings/secrets/actions). Use a dedicated Cloudflare API token scoped to the existing Worker where possible, with permission to read and deploy Worker versions (Workers Scripts Edit for the relevant account). No DNS or route permissions are needed.
+
+| GitHub setting | Name | Value |
+|---|---|---|
+| Repository secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API token |
+| Repository variable | `CLOUDFLARE_WORKER_NAME` | Optional if the Worker is named `legalviz-mcp` |
+| Repository variable | `CLOUDFLARE_ACCOUNT_ID` | 32-character account ID. Set this last to enable deployment |
+
+The [Pages workflow](../../.github/workflows/pages.yml) reuses the tested backend dependencies on main. A separate job downloads the generated module and compares its SHA-256 hash with the active version's tag. The first run publishes a tagged version. Subsequent runs upload only changed bundles. The job preserves the compatibility date and flags and leaves DNS, routes and logging settings in Cloudflare. Use a dedicated Worker without bindings, assets or gradual rollouts. The workflow checks the live tool list without passing the Cloudflare token to the verification step.
+
+To run immediately, select **Actions → Deploy Vite to GitHub Pages → Run workflow → main**. This also runs the website deployment. A failed verification does not roll back a published version. Check DNS and the Worker route first. To pause automation, remove the account ID variable before rolling back via Cloudflare's deployment history. Otherwise the next successful main build can republish the current code.
+
+## Prepare the file manually
 
 From the repository root with Node 22.12+ and the backend dependencies present, run
 
@@ -11,7 +25,7 @@ node backend/worker/build.mjs
 node --test backend/mcp/*.test.js
 ```
 
-Use the entire generated **backend/worker/dist/worker.mjs** file in Cloudflare. The build obtains public metadata from the local MCP SDK and tool registrations without running any tools. The file is ignored by Git. Rebuild and redeploy alongside changes to tools, capabilities or protocol versions. Remove the routes before introducing authentication, sessions or new discovery endpoints. The Worker assumes a public, stateless server with the same catalogue for everyone.
+Use the entire generated **backend/worker/dist/worker.mjs** file in Cloudflare. The build obtains public metadata from the local MCP SDK and tool registrations without running any tools. The file is ignored by Git. If automation is disabled, rebuild and redeploy alongside changes to tools, capabilities or protocol versions. Remove the routes before introducing authentication, sessions or new discovery endpoints. The Worker assumes a public, stateless server with the same catalogue for everyone.
 
 ## Set up the existing hostname
 

@@ -27,6 +27,44 @@ jobs:
       - run: npm run build
       - uses: actions/upload-pages-artifact@v4
         with: { path: './dist' }
+      - name: Build the tested MCP Worker
+        if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        run: node backend/worker/build.mjs
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+        with:
+          name: mcp-worker
+          path: backend/worker/dist/worker.mjs
+          if-no-files-found: error
+          retention-days: 7
+  deploy-worker:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v5
+        with:
+          name: mcp-worker
+          path: backend/worker/dist
+      - name: Check that this build still represents main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Publish changed Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME || 'legalviz-mcp' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node backend/worker/deploy.mjs
+      - name: Verify the live catalogue without deployment credentials
+        run: node backend/worker/verify.mjs
   deploy:
     needs: build
     runs-on: ubuntu-latest

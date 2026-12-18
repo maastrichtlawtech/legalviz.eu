@@ -4,7 +4,8 @@
   "description": "REST API for serving EU law FMX files",
   "main": "server.js",
   "bin": {
-    "eurlex": "./bin/eurlex.js",
+    "legalviz": "./bin/legalviz.js",
+    "eurlex": "./bin/legalviz.js",
     "parse-fmx": "./bin/parse-fmx.js"
   },
   "scripts": {

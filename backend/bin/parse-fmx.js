@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * parse-fmx — published alias for `eurlex parse` (see backend/README.md).
+ * parse-fmx — published alias for `legalviz parse` (see backend/README.md).
  *
- * The parsing lives in bin/eurlex.js so there is exactly one implementation;
+ * The parsing lives in bin/legalviz.js so there is exactly one implementation;
  * this file only keeps the `parse-fmx` bin name working. It does still reject
- * unknown options itself: eurlex's shared flag parser accepts any `--flag` and
+ * unknown options itself: legalviz's shared flag parser accepts any `--flag` and
  * swallows the next token as its value, so `parse-fmx --bogus law.xml` would
  * otherwise consume the filename and silently read stdin instead.
  */
@@ -26,7 +26,7 @@ for (const arg of args) {
 
 const child = spawnSync(
   process.execPath,
-  [path.join(__dirname, 'eurlex.js'), 'parse', ...args],
+  [path.join(__dirname, 'legalviz.js'), 'parse', ...args],
   { stdio: 'inherit' },
 );
 

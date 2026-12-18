@@ -74,7 +74,7 @@ export default defineConfig([
     },
   },
   {
-    // Backend (Express API + `eurlex` CLI) is CommonJS unless it's a .mjs file (see below).
+    // Backend (Express API + `legalviz` CLI) is CommonJS unless it's a .mjs file (see below).
     files: ['backend/**/*.js'],
     ignores: ['backend/shared/formex-parser/fmxParser.test.js'],
     extends: [js.configs.recommended],

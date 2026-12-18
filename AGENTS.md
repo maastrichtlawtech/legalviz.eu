@@ -25,7 +25,7 @@ Single test file (backend, node:test): `cd backend && node --test search/search-
 
 The fmxParser.test.js is a vitest test (not part of the backend node:test glob).
 
-Backend CLI (`eurlex`) commands are documented in [backend/README.md](backend/README.md); run via `npx eurlex <command>` from `backend/` after `npm install`.
+Backend CLI (`legalviz`) commands are documented in [backend/README.md](backend/README.md); run via `node bin/legalviz.js <command>` from `backend/` after `npm install`.
 
 The production API is live at `https://api.legalviz.eu` — useful for checking what the deployed parser/search actually returns without building the local data caches, e.g. `curl -s https://api.legalviz.eu/api/laws/32016R0679/parsed`. Routes are defined in [backend/routes/api-routes.js](backend/routes/api-routes.js). It is read-only from your side: never treat it as a place to write or mutate state, and remember it serves *deployed* code and *published* caches, so it can lag local changes (see [Cache & version invalidation](#cache--version-invalidation)).
 
@@ -35,7 +35,7 @@ Subtree-specific guidance lives in nested agent files: [backend/AGENTS.md](backe
 
 ## Architecture
 
-**Monorepo split**: `src/` (React frontend) and `backend/` (Express API + `eurlex` CLI) share one parser: `backend/shared/formex-parser/fmxParser.mjs`. The frontend imports it directly to parse Formex XML client-side when running against static/offline data; the backend uses the same module to serve parsed JSON over HTTP. Don't fork parsing logic between the two — fix it once in `backend/shared/formex-parser/`.
+**Monorepo split**: `src/` (React frontend) and `backend/` (Express API + `legalviz` CLI) share one parser: `backend/shared/formex-parser/fmxParser.mjs`. The frontend imports it directly to parse Formex XML client-side when running against static/offline data; the backend uses the same module to serve parsed JSON over HTTP. Don't fork parsing logic between the two — fix it once in `backend/shared/formex-parser/`.
 
 **Data flow**: given a CELEX id, the app fetches Formex XML from EUR-Lex (falling back to EUR-Lex HTML for laws without FMX), parses it into articles, chapters, recitals, definitions, annexes, and cross-references, then renders it. `src/utils/formexApi.js` is the frontend's client for the backend API (or direct EUR-Lex fetch, depending on mode). `src/utils/fmxParser.js` / `src/utils/parsers.js` wrap the shared parser for browser use.
 

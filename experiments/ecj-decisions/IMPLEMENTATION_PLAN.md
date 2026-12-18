@@ -210,7 +210,7 @@ Filter with `REGEX(?celex, '^6[0-9]{4}CJ')` to get only CJ judgments.
 |------|--------|
 | `backend/shared/law-queries.js` | Add `fetchCaseLaw()` (~30 lines) |
 | `backend/routes/api-routes.js` | Add `GET /api/laws/:celex/case-law` route (~15 lines) |
-| `backend/bin/eurlex.js` | Add `case-law` CLI command (~20 lines) |
+| `backend/bin/legalviz.js` | Add `case-law` CLI command (~20 lines) |
 
 ### Phase 2 (Frontend, Panel)
 | File | Change |

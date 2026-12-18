@@ -17,7 +17,7 @@ npm install
 ### CLI setup
 
 See the [CLI guide](../cli/README.md) for installation, cache migration and local search.
-To run the source here, use `node bin/eurlex.js --help`.
+To run the source here, use `node bin/legalviz.js --help`.
 
 **Publishing.** From the repository root, run `npm ci` and `bash cli/smoke.sh "$PWD/cli"`.
 For the first release, sign in with `npm login` and publish the tested tarball with
@@ -108,7 +108,7 @@ then publish the new artifacts and bump `DATA_RELEASE_TAG` /
 
 ## CLI
 
-The `eurlex` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
+The `legalviz` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
 
 ```bash
 npx legalviz <command> [options]
@@ -118,18 +118,18 @@ npx legalviz <command> [options]
 
 | Command | Description |
 |---------|-------------|
-| `eurlex get <celex>` | Download a law by CELEX, parse it, output structured JSON |
-| `eurlex fetch <celex>` | Download raw Formex XML (no parsing) |
-| `eurlex parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
-| `eurlex metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
-| `eurlex amendments <celex>` | List amendments and corrigenda |
-| `eurlex implementing <celex>` | List implementing/delegated acts |
-| `eurlex case-law <celex>` | List CJEU judgments that cite the law |
-| `eurlex recital-titles <celex>` | Generate or read cached AI titles for recitals |
-| `eurlex search <query>` | Search the local law metadata cache |
-| `eurlex resolve <text>` | Resolve a legal reference to a CELEX number |
-| `eurlex resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
-| `eurlex list` | List locally cached FMX files |
+| `legalviz get <celex>` | Download a law by CELEX, parse it, output structured JSON |
+| `legalviz fetch <celex>` | Download raw Formex XML (no parsing) |
+| `legalviz parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
+| `legalviz metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
+| `legalviz amendments <celex>` | List amendments and corrigenda |
+| `legalviz implementing <celex>` | List implementing/delegated acts |
+| `legalviz case-law <celex>` | List CJEU judgments that cite the law |
+| `legalviz recital-titles <celex>` | Generate or read cached AI titles for recitals |
+| `legalviz search <query>` | Search the local law metadata cache |
+| `legalviz resolve <text>` | Resolve a legal reference to a CELEX number |
+| `legalviz resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
+| `legalviz list` | List locally cached FMX files |
 
 Every command supports `--help` for detailed usage.
 
@@ -137,36 +137,36 @@ Every command supports `--help` for detailed usage.
 
 ```bash
 # Download & parse laws
-eurlex get 32016R0679                            # GDPR (English, stdout)
-eurlex get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
-eurlex get 32022R2065 | jq '.articles | length'  # count DSA articles
+legalviz get 32016R0679                            # GDPR (English, stdout)
+legalviz get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
+legalviz get 32022R2065 | jq '.articles | length'  # count DSA articles
 
 # Raw XML download
-eurlex fetch 32016R0679 -o gdpr.xml
+legalviz fetch 32016R0679 -o gdpr.xml
 
 # Parse a local file
-eurlex parse gdpr.xml -o gdpr.json
-cat gdpr.xml | eurlex parse | jq '.definitions'
+legalviz parse gdpr.xml -o gdpr.json
+cat gdpr.xml | legalviz parse | jq '.definitions'
 
 # Metadata & related acts
-eurlex metadata 32016R0679
-eurlex amendments 32016R0679
-eurlex implementing 32016R0679
-eurlex case-law 32016R0679
+legalviz metadata 32016R0679
+legalviz amendments 32016R0679
+legalviz implementing 32016R0679
+legalviz case-law 32016R0679
 
 # Optional AI features (requires OPENROUTER_API_KEY or feature-specific keys)
-eurlex recital-titles 32016R0679
+legalviz recital-titles 32016R0679
 
 # Search & resolve
-eurlex search "artificial intelligence" --limit 5
-eurlex resolve "Regulation 2016/679"
-eurlex resolve --actType directive --year 2018 --number 1972
-eurlex resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+legalviz search "artificial intelligence" --limit 5
+legalviz resolve "Regulation 2016/679"
+legalviz resolve --actType directive --year 2018 --number 1972
+legalviz resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
 ```
 
 ### Parsed JSON structure
 
-`eurlex get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
+`legalviz get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
 
 ```json
 {
@@ -218,7 +218,7 @@ Cross-references now include external-act forms (both post-2004 `Regulation (EU)
 
 ### `parse-fmx` (standalone shortcut)
 
-Lightweight alias for `eurlex parse`:
+Lightweight alias for `legalviz parse`:
 
 ```bash
 parse-fmx input.xml -o output.json
@@ -510,7 +510,7 @@ For batch jobs, write JSON files and process them separately:
 ```bash
 # Download multiple laws
 for celex in 32016R0679 32024R1689 32022R1925 32022R2065; do
-  eurlex get "$celex" -o "${celex}.json"
+  legalviz get "$celex" -o "${celex}.json"
 done
 ```
 
@@ -871,7 +871,7 @@ backend/
 ├─ server.js
 ├─ README.md
 ├─ bin/
-│  ├─ eurlex.js          # Full-featured CLI
+│  ├─ legalviz.js        # Full-featured CLI
 │  └─ parse-fmx.js       # Standalone parse shortcut
 ├─ routes/
 │  └─ api-routes.js
@@ -964,7 +964,7 @@ Current test coverage includes:
 | `OPENROUTER_BASE_URL` | Override (default `https://openrouter.ai/api/v1`). |
 | `LAW_SUMMARY_OPENROUTER_API_KEY` | Optional OpenRouter key used for law summaries and article case-law digests. Falls back to `ARTICLE_QA_OPENROUTER_API_KEY`, then `OPENROUTER_API_KEY`. |
 | `ARTICLE_QA_OPENROUTER_API_KEY` | Legacy fallback key still accepted for static summary generation. |
-| `RECITAL_TITLE_OPENROUTER_API_KEY` | Optional OpenRouter key used only for recital-title generation and `eurlex recital-titles`. Falls back to `OPENROUTER_API_KEY`. |
+| `RECITAL_TITLE_OPENROUTER_API_KEY` | Optional OpenRouter key used only for recital-title generation and `legalviz recital-titles`. Falls back to `OPENROUTER_API_KEY`. |
 | `LAW_SUMMARY_MODEL` | Model for cached law summaries. Default falls back through `ARTICLE_QA_ANSWER_MODEL`, `ARTICLE_QA_MODEL`, then `google/gemini-3.5-flash-lite`. |
 | `ARTICLE_DIGEST_MODEL` | Model for cached article case-law digests. Default falls back through `LAW_SUMMARY_MODEL`, `ARTICLE_QA_ANSWER_MODEL`, `ARTICLE_QA_MODEL`, then `google/gemini-3.5-flash-lite`. |
 | `ARTICLE_QA_MODEL` / `ARTICLE_QA_ANSWER_MODEL` | Legacy model fallbacks still accepted for static summary generation. |

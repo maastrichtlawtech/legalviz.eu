@@ -2,6 +2,7 @@
   "name": "ecj-decisions-extractor",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "MVP: Extract decisions and cited articles from ECJ judgments",
   "dependencies": {

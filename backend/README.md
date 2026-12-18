@@ -997,4 +997,5 @@ Current test coverage includes:
 
 ## License
 
-MIT
+The API, MCP server and CLI use the same [GNU AGPL version 3 only](../LICENSE)
+(`AGPL-3.0-only`) as the rest of LegalViz. [Source code](https://github.com/maastrichtlawtech/legalviz.eu).

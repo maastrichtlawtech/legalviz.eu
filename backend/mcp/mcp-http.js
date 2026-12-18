@@ -3,7 +3,11 @@ const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/ser
 
 const { registerTools } = require('./register-tools');
 
-const SERVER_INFO = { name: 'eurlex', version: '1.0.0' };
+const SERVER_INFO = {
+  name: 'eurlex',
+  version: '1.0.0',
+  websiteUrl: 'https://github.com/maastrichtlawtech/legalviz.eu',
+};
 
 // Tool arguments that are safe to log. They are structural identifiers a client
 // chose from our own data, not user text: `query` is a phrase a person typed, so

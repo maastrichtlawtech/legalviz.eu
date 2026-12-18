@@ -946,6 +946,8 @@ function registerApiRoutes(app, deps) {
   app.get('/', (req, res) => {
     res.json({
       name: 'EUR-Lex FMX API',
+      license: 'AGPL-3.0-only',
+      sourceCode: 'https://github.com/maastrichtlawtech/legalviz.eu',
       version: '2.0.0',
       endpoints: {
         'GET /': 'This documentation',

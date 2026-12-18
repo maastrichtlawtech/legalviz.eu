@@ -143,7 +143,7 @@ export function Landing({ forcedLocale = null }) {
           <p>{t("landing.builtBy")}</p>
           <p>{t("landing.projectNote")}</p>
           <a
-            href="https://github.com/maastrichtlawtech/eur-lex-visualiser"
+            href="https://github.com/maastrichtlawtech/legalviz.eu"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-gray-600 transition hover:text-gray-900 dark:text-gray-500 dark:hover:text-gray-300"

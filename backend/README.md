@@ -16,7 +16,18 @@ npm install
 
 ### CLI setup
 
-After `npm install`, you can run commands via `npx`:
+See the [standalone CLI guide](../cli/README.md) for cache locations, reuse of
+an old cache and local search index setup. To build the tarball from the
+repository root, run `node cli/pack.mjs`. No backend installation is needed.
+
+```bash
+npm install -g ./eurlex-1.0.0.tgz
+eurlex --help
+eurlex --version
+eurlex get 32016R0679 -o gdpr.json
+```
+
+For development in `backend/` after `npm install`:
 
 ```bash
 npx eurlex get 32016R0679
@@ -940,7 +951,7 @@ Current test coverage includes:
 | Variable | Description |
 |----------|-------------|
 | `PORT` | Port for the API server. |
-| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. The CLI also respects legacy `FMX_DIR`. |
+| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. The CLI uses `CACHE_DIR`, then `FMX_DIR`, then its [per-user cache](../cli/README.md#where-downloads-go). |
 | `STORAGE_LIMIT_MB` | Max size of the FMX download cache before eviction starts. Default `500`. |
 | `LAW_MIRROR_DIR` | Root of the English raw-law corpus (`laws/` and `laws-html/`) served when EUR-Lex/Cellar is unreachable (#246). Defaults to `backend/search/data`; the Docker image sets `/app/corpus`, extracted from the `CORPUS_RELEASE_TAG` release. Without a corpus there, the fallback is off. |
 | `FMX_DOM_SHIM_RECYCLE` | Parses between replacements of the shared jsdom DOM-shim window used by Formex parsing. jsdom pins every selector-queried XML document to its window, so long-lived processes (API server, build workers) would otherwise retain each parsed act until exit; replacing the window releases them. `0` disables. Default `25`. |

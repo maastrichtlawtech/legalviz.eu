@@ -18,7 +18,7 @@ const {
 // Shared bootstrap (services, parser, search index)
 // ---------------------------------------------------------------------------
 
-const DEFAULT_FMX_DIR = process.env.CACHE_DIR || process.env.FMX_DIR || path.join(__dirname, '..', 'law-cache');
+const DEFAULT_FMX_DIR = require('./cache-dir').cliCacheDir();
 const CELLAR_BASE = 'https://publications.europa.eu/resource';
 const EURLEX_BASE = 'https://eur-lex.europa.eu';
 const TIMEOUT_MS = parseInt(process.env.TIMEOUT_MS) || 30_000;
@@ -41,10 +41,6 @@ function bootServices() {
     validateCelex,
   } = require('../shared/reference-utils');
 
-  if (!fs.existsSync(DEFAULT_FMX_DIR)) {
-    fs.mkdirSync(DEFAULT_FMX_DIR, { recursive: true });
-  }
-
   const resolutionCache = new Map();
   const legalCacheStore = new JsonLegalCacheStore(process.env.SEARCH_CACHE_PATH || DEFAULT_SEARCH_CACHE_PATH);
   legalCacheStore.load();
@@ -63,6 +59,7 @@ function bootServices() {
   let _fmxService;
   function getFmxService() {
     if (!_fmxService) {
+      fs.mkdirSync(DEFAULT_FMX_DIR, { recursive: true });
       const { createFmxService } = require('../shared/fmx-service');
       _fmxService = createFmxService({
         CELLAR_BASE,
@@ -346,7 +343,10 @@ COMMANDS.search = {
     const { JsonLegalCacheStore, DEFAULT_SEARCH_CACHE_PATH } = require('../search/search-index');
     const legalCacheStore = new JsonLegalCacheStore(process.env.SEARCH_CACHE_PATH || DEFAULT_SEARCH_CACHE_PATH);
     if (!legalCacheStore.load()) {
-      die(`Search cache not available: ${legalCacheStore.loadError}\nRun "npm run build:search-cache" in backend/ first.`);
+      if (process.env.DATA_SQLITE_PATH && /better-sqlite3/.test(legalCacheStore.loadError)) {
+        die('SQLite search requires better-sqlite3. Install optional dependencies or unset DATA_SQLITE_PATH and set SEARCH_CACHE_PATH to a JSON index.');
+      }
+      die(`Search cache not available: ${legalCacheStore.loadError}\nSet SEARCH_CACHE_PATH to a local search-cache.json or search-cache.json.gz file.`);
     }
 
     const results = legalCacheStore.searchLaws(flags.query, {
@@ -452,10 +452,12 @@ Global options:
   --lang <CODE>     EUR-Lex language code (default: ENG)
   -o, --output <f>  Write JSON output to file instead of stdout
   --help, -h        Show help for a command
+  --version, -v     Show the installed version
 
 Environment variables:
   CACHE_DIR         Cache directory for downloaded FMX files and derived artifacts
   FMX_DIR           Legacy alias for CACHE_DIR
+  SEARCH_CACHE_PATH Local search index (search-cache.json or .json.gz, supplied separately)
   STORAGE_LIMIT_MB  Max cache size in MB (default: 500)
   TIMEOUT_MS        HTTP timeout in ms (default: 30000)
 
@@ -478,6 +480,11 @@ async function main() {
   const args = process.argv.slice(2);
   const commandName = args[0];
 
+  if (commandName === '--version' || commandName === '-v') {
+    console.log(require('../package.json').version);
+    return;
+  }
+
   if (!commandName || commandName === '--help' || commandName === '-h') {
     printHelp();
     process.exit(0);
@@ -496,6 +503,8 @@ async function main() {
     process.exit(0);
   }
 
+  // Shared service diagnostics must not corrupt JSON or XML on stdout.
+  console.log = console.error;
   await command.run(commandArgs);
 }
 

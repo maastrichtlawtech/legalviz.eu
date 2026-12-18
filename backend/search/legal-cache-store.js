@@ -1,7 +1,6 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const Database = require("better-sqlite3");
 
 const { PersistedSearchIndex } = require("./persisted-search-index");
 const {
@@ -453,6 +452,8 @@ class JsonLegalCacheStore {
     }
     let database = null;
     try {
+      // The standalone CLI can use JSON indexes without the native driver.
+      const Database = require("better-sqlite3");
       database = new Database(this.fulltextPath, { readonly: true, fileMustExist: true });
       const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
       if (schemaVersion !== FULLTEXT_SCHEMA_VERSION) {
@@ -893,6 +894,7 @@ class JsonLegalCacheStore {
 
   loadFromSqlite() {
     try {
+      const Database = require("better-sqlite3");
       const database = new Database(this.sqlitePath, { readonly: true, fileMustExist: true });
       const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
       if (schemaVersion !== SQLITE_SCHEMA_VERSION) {

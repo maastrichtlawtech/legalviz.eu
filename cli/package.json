@@ -1,0 +1,23 @@
+{
+  "name": "legalviz",
+  "version": "1.0.0",
+  "description": "Download, parse and search EU legislation with LegalViz",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maastrichtlawtech/legalviz.eu.git"
+  },
+  "engines": { "node": ">=24" },
+  "bin": {
+    "legalviz": "bin/eurlex.js",
+    "eurlex": "bin/eurlex.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "jsdom": "^29.0.1",
+    "minisearch": "^7.2.0"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^12.11.1"
+  }
+}

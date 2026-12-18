@@ -34,16 +34,18 @@ Beyond the web app, this repository includes tools for anyone who wants to work 
 
 The `eurlex` command-line tool lets you download any EU law and get it back as clean, structured JSON instead of raw XML. You can look up metadata (entry into force, amendments, implementing acts), search across legislation by keyword, or resolve a legal reference like "Regulation 2016/679" to its official identifier. A REST API provides the same functionality over HTTP, so you can integrate it into scripts in any language.
 
-A few examples:
+Install the [LegalViz CLI](cli/README.md) with Node.js 24+. Both `legalviz` and `eurlex` run the same commands.
 
 ```bash
+npm install -g legalviz
+
 # Download the GDPR as structured JSON
 eurlex get 32016R0679
 
 # Get the AI Act in German
 eurlex get 32024R1689 --lang DEU
 
-# Find legislation about artificial intelligence
+# Search after setting SEARCH_CACHE_PATH to a local index
 eurlex search "artificial intelligence"
 
 # Look up what amended the GDPR
@@ -63,7 +65,7 @@ The API also exposes an [MCP](https://modelcontextprotocol.io) server at `https:
 
 ### Setup
 
-Requires Node.js v22.12+.
+Use Node.js 24 or later for the full dependency tree.
 
 ```bash
 git clone https://github.com/maastrichtlawtech/eur-lex-visualiser.git

@@ -16,18 +16,16 @@ npm install
 
 ### CLI setup
 
-After `npm install`, you can run commands via `npx`:
+See the [CLI guide](../cli/README.md) for installation, cache migration and local search.
+To run the source here, use `node bin/eurlex.js --help`.
 
-```bash
-npx eurlex get 32016R0679
-```
-
-Or link globally to use `eurlex` anywhere:
-
-```bash
-npm link                   # run once from backend/
-eurlex get 32016R0679      # now works globally
-```
+**Publishing.** From the repository root, run `npm ci` and `bash cli/smoke.sh "$PWD/cli"`.
+For the first release, sign in with `npm login` and publish the tested tarball with
+`npm publish ./cli/legalviz-1.0.0.tgz --access public`. The initial merge skips publication.
+Before the next release, configure [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+for `maastrichtlawtech/legalviz.eu`, workflow `publish-cli.yml`, no environment, with direct
+publishing enabled. Merge a stable version increase in `cli/package.json` into `main`
+within two days to validate the configuration. Later bumps publish automatically.
 
 ### API server setup
 
@@ -113,7 +111,7 @@ then publish the new artifacts and bump `DATA_RELEASE_TAG` /
 The `eurlex` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
 
 ```bash
-npx eurlex <command> [options]
+npx legalviz <command> [options]
 ```
 
 ### Commands
@@ -458,9 +456,8 @@ import subprocess, json
 
 def get_law(celex, lang="ENG"):
     result = subprocess.run(
-        ["npx", "eurlex", "get", celex, "--lang", lang],
-        capture_output=True, text=True, check=True,
-        cwd="path/to/backend"
+        ["legalviz", "get", celex, "--lang", lang],
+        capture_output=True, text=True, check=True
     )
     return json.loads(result.stdout)
 
@@ -476,14 +473,14 @@ Works the same for any command:
 ```python
 # Metadata
 meta = json.loads(subprocess.run(
-    ["npx", "eurlex", "metadata", "32016R0679"],
-    capture_output=True, text=True, cwd="path/to/backend"
+    ["legalviz", "metadata", "32016R0679"],
+    capture_output=True, text=True
 ).stdout)
 
 # Resolve a reference
 ref = json.loads(subprocess.run(
-    ["npx", "eurlex", "resolve", "Directive 2018/1972"],
-    capture_output=True, text=True, cwd="path/to/backend"
+    ["legalviz", "resolve", "Directive 2018/1972"],
+    capture_output=True, text=True
 ).stdout)
 ```
 
@@ -532,7 +529,7 @@ The same patterns work — call the CLI via your language's subprocess API, or m
 ```r
 # R example
 library(jsonlite)
-gdpr <- fromJSON(system("npx eurlex get 32016R0679", intern = TRUE))
+gdpr <- fromJSON(system("npx legalviz get 32016R0679", intern = TRUE))
 ```
 
 ## Search
@@ -940,7 +937,7 @@ Current test coverage includes:
 | Variable | Description |
 |----------|-------------|
 | `PORT` | Port for the API server. |
-| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. The CLI also respects legacy `FMX_DIR`. |
+| `CACHE_DIR` | Directory for cached FMX/XML/ZIP downloads and derived artefacts. Defaults to `backend/law-cache` for the API. See [CLI cache defaults and overrides](../cli/README.md#cache). |
 | `STORAGE_LIMIT_MB` | Max size of the FMX download cache before eviction starts. Default `500`. |
 | `LAW_MIRROR_DIR` | Root of the English raw-law corpus (`laws/` and `laws-html/`) served when EUR-Lex/Cellar is unreachable (#246). Defaults to `backend/search/data`; the Docker image sets `/app/corpus`, extracted from the `CORPUS_RELEASE_TAG` release. Without a corpus there, the fallback is off. |
 | `FMX_DOM_SHIM_RECYCLE` | Parses between replacements of the shared jsdom DOM-shim window used by Formex parsing. jsdom pins every selector-queried XML document to its window, so long-lived processes (API server, build workers) would otherwise retain each parsed act until exit; replacing the window releases them. `0` disables. Default `25`. |

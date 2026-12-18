@@ -16,6 +16,7 @@ test ! -w "$package"
 cmp LICENSE "$package/LICENSE"
 test ! -e "$package/search/data"
 test ! -e "$package/server.js"
+test "$work/install/bin/legalviz" -ef "$work/install/bin/eurlex"
 
 export PATH="$work/install/bin:$PATH" HOME="$work/home" XDG_CACHE_HOME="$work/cache"
 unset CACHE_DIR FMX_DIR DATA_SQLITE_PATH NODE_PATH
@@ -31,7 +32,8 @@ cmp legalviz.txt eurlex.txt
 legalviz parse gdpr.fmx.xml -o parsed.json
 eurlex resolve 'Regulation 2016/679' > resolved.json
 legalviz search gdpr > results.json
-eurlex list > cache.json
+legalviz list > cache.json
+eurlex list | cmp - cache.json
 
 node <<'JS'
 const assert = require('node:assert/strict');
@@ -39,7 +41,7 @@ assert.equal(require('./parsed.json').articles.length, 99);
 assert.equal(require('./resolved.json').resolved.celex, '32016R0679');
 assert.equal(require('./results.json').results[0].celex, '32016R0679');
 if (process.platform === 'linux') {
-  assert.equal(require('./cache.json').cacheDir, process.env.XDG_CACHE_HOME + '/eurlex');
+  assert.equal(require('./cache.json').cacheDir, process.env.XDG_CACHE_HOME + '/legalviz');
 }
 JS
 

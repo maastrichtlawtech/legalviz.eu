@@ -26,7 +26,7 @@ for (const { imports } of Object.values(metafile.inputs)) {
   }
 }
 
-const stage = mkdtempSync(join(tmpdir(), 'eurlex-pack-'));
+const stage = mkdtempSync(join(tmpdir(), 'legalviz-pack-'));
 try {
   for (const file of Object.keys(metafile.inputs)) {
     if (file === 'package.json') continue; // --version reads the CLI manifest below.

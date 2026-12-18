@@ -7,7 +7,7 @@
 //
 // Structurally this clones definition-index-build.js (DI'd shard function,
 // worker pool with a heap cap, batch-bisect on worker death, CLI flags,
-// invoked as an npm script rather than through the `eurlex` CLI). Its pool is
+// invoked as an npm script rather than through the `legalviz` CLI). Its pool is
 // the shared worker-pool implementation: persistent per-worker processes that
 // receive many batches over their lifetime, rather than one worker per batch —
 // a worker crash (OOM on a giant act) splits the in-flight batch and respawns a

@@ -19,11 +19,11 @@ Save XML with `legalviz fetch 32016R0679 -o gdpr.xml`, then run
 `legalviz list` shows the cache. Both commands use `CACHE_DIR`, then `FMX_DIR`,
 then the platform default.
 
-- Linux uses `$XDG_CACHE_HOME/eurlex` or `~/.cache/eurlex`.
-- macOS uses `~/Library/Caches/eurlex`.
-- Windows uses `%LOCALAPPDATA%\eurlex\Cache`.
+- Linux uses `$XDG_CACHE_HOME/legalviz` or `~/.cache/legalviz`.
+- macOS uses `~/Library/Caches/legalviz`.
+- Windows uses `%LOCALAPPDATA%\legalviz\Cache`.
 
-To reuse an old writable cache, set `CACHE_DIR` to its absolute path, for example
+To reuse an old writable cache (including an earlier `eurlex` directory), set `CACHE_DIR` to its absolute path, for example
 `export CACHE_DIR="$HOME/legalviz.eu/backend/law-cache"`. No files are moved or deleted during migration.
 
 ## Local search

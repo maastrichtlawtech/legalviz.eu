@@ -8,7 +8,7 @@ const { promisify } = require("node:util");
 
 const execFileAsync = promisify(execFile);
 const backendDir = path.join(__dirname, "..");
-const cliPath = path.join(__dirname, "eurlex.js");
+const cliPath = path.join(__dirname, "legalviz.js");
 const fixturePath = path.join(backendDir, "search", "__fixtures__", "search-fixture.json");
 
 async function runCli(args, env = {}) {
@@ -22,13 +22,13 @@ async function runCli(args, env = {}) {
 }
 
 function createFetchBlocker() {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "eurlex-cli-fetch-"));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "legalviz-cli-fetch-"));
   const modulePath = path.join(tempDir, "block-fetch.js");
   fs.writeFileSync(modulePath, "global.fetch = async () => { throw new Error('fetch should not be called'); };\n", "utf8");
   return modulePath;
 }
 
-test("eurlex search uses the configured cache file", async () => {
+test("legalviz search uses the configured cache file", async () => {
   const { stdout } = await runCli(["search", "payment services directive"], {
     SEARCH_CACHE_PATH: fixturePath,
   });
@@ -37,7 +37,7 @@ test("eurlex search uses the configured cache file", async () => {
   assert.equal(payload.results[0]?.celex, "32015L2366");
 });
 
-test("eurlex search fails cleanly when cache file is unavailable", async () => {
+test("legalviz search fails cleanly when cache file is unavailable", async () => {
   await assert.rejects(
     runCli(["search", "gdpr"], {
       SEARCH_CACHE_PATH: path.join(os.tmpdir(), `missing-cache-${Date.now()}.json`),
@@ -49,7 +49,7 @@ test("eurlex search fails cleanly when cache file is unavailable", async () => {
   );
 });
 
-test("eurlex resolve uses the legal cache before network fetches", async () => {
+test("legalviz resolve uses the legal cache before network fetches", async () => {
   const fetchBlocker = createFetchBlocker();
   const { stdout } = await runCli(["resolve", "Directive 2015/2366"], {
     NODE_OPTIONS: `--require ${fetchBlocker}`,
@@ -61,7 +61,7 @@ test("eurlex resolve uses the legal cache before network fetches", async () => {
   assert.equal(payload.resolved?.source, "search-cache");
 });
 
-test("eurlex resolve-url uses the legal cache before network fetches", async () => {
+test("legalviz resolve-url uses the legal cache before network fetches", async () => {
   const fetchBlocker = createFetchBlocker();
   const { stdout } = await runCli(["resolve-url", "https://eur-lex.europa.eu/eli/dir/2015/2366/oj"], {
     NODE_OPTIONS: `--require ${fetchBlocker}`,
@@ -73,7 +73,7 @@ test("eurlex resolve-url uses the legal cache before network fetches", async () 
   assert.equal(payload.resolved?.source, "search-cache");
 });
 
-test("eurlex resolve rejects an invalid --lang instead of silently defaulting to ENG", async () => {
+test("legalviz resolve rejects an invalid --lang instead of silently defaulting to ENG", async () => {
   await assert.rejects(
     runCli(["resolve", "Directive 2015/2366", "--lang", "XX"], {
       SEARCH_CACHE_PATH: fixturePath,
@@ -85,7 +85,7 @@ test("eurlex resolve rejects an invalid --lang instead of silently defaulting to
   );
 });
 
-test("eurlex resolve-url rejects an invalid --lang instead of silently defaulting to ENG", async () => {
+test("legalviz resolve-url rejects an invalid --lang instead of silently defaulting to ENG", async () => {
   await assert.rejects(
     runCli(["resolve-url", "https://eur-lex.europa.eu/eli/dir/2015/2366/oj", "--lang", "XX"], {
       SEARCH_CACHE_PATH: fixturePath,
@@ -101,12 +101,12 @@ test("CLI cache defaults and overrides are independent of the install path", () 
   const { cliCacheDir } = require("./cache-dir");
   const home = "/home/user";
   const env = { XDG_CACHE_HOME: "/xdg" };
-  assert.equal(cliCacheDir({}, "linux", home), "/home/user/.cache/eurlex");
-  assert.equal(cliCacheDir({ XDG_CACHE_HOME: "relative" }, "linux", home), "/home/user/.cache/eurlex");
-  assert.equal(cliCacheDir(env, "linux", home), "/xdg/eurlex");
-  assert.equal(cliCacheDir(env, "darwin", home), "/home/user/Library/Caches/eurlex");
-  assert.equal(cliCacheDir({ LOCALAPPDATA: "D:\\Local" }, "win32", "C:\\User"), "D:\\Local\\eurlex\\Cache");
-  assert.equal(cliCacheDir({}, "win32", "C:\\User"), "C:\\User\\AppData\\Local\\eurlex\\Cache");
+  assert.equal(cliCacheDir({}, "linux", home), "/home/user/.cache/legalviz");
+  assert.equal(cliCacheDir({ XDG_CACHE_HOME: "relative" }, "linux", home), "/home/user/.cache/legalviz");
+  assert.equal(cliCacheDir(env, "linux", home), "/xdg/legalviz");
+  assert.equal(cliCacheDir(env, "darwin", home), "/home/user/Library/Caches/legalviz");
+  assert.equal(cliCacheDir({ LOCALAPPDATA: "D:\\Local" }, "win32", "C:\\User"), "D:\\Local\\legalviz\\Cache");
+  assert.equal(cliCacheDir({}, "win32", "C:\\User"), "C:\\User\\AppData\\Local\\legalviz\\Cache");
   assert.equal(cliCacheDir({ ...env, FMX_DIR: "/legacy" }, "linux", home), "/legacy");
   assert.equal(cliCacheDir({ CACHE_DIR: "/new", FMX_DIR: "/legacy" }, "linux", home), "/new");
 });
@@ -118,7 +118,7 @@ test("help and version work without a writable cache", async () => {
 });
 
 test("fetch writes only to the selected cache and keeps stdout parseable", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eurlex-fetch-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legalviz-fetch-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const mock = path.join(dir, "cellar.cjs");
   const xml = '<ACT><ENACTING.TERMS><DIVISION><ARTICLE IDENTIFIER="001"><TI.ART>Article 1</TI.ART><ALINEA>Example</ALINEA></ARTICLE></DIVISION></ENACTING.TERMS></ACT>';

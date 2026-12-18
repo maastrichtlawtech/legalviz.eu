@@ -1,6 +1,6 @@
 {
   "name": "legalviz",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Download, parse and search EU legislation with LegalViz",
   "license": "AGPL-3.0-only",
   "repository": {

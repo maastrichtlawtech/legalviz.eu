@@ -122,4 +122,4 @@ function registerMcpEndpoint(app, deps) {
   app.delete('/mcp', rateLimitMiddleware, methodNotAllowed);
 }
 
-module.exports = { registerMcpEndpoint, describeBody };
+module.exports = { registerMcpEndpoint, describeBody, SERVER_INFO };

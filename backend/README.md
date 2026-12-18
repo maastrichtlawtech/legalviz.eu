@@ -324,6 +324,10 @@ claude mcp add --transport http eurlex-local http://localhost:3000/mcp
   ```
 - **Other MCP-compatible clients**: any client supporting the Streamable HTTP transport can connect directly to `https://api.legalviz.eu/mcp` — no API key or extra headers required.
 
+### Optional Cloudflare Worker for MCP
+
+See the [setup, verification and rollback guide](worker/README.md). The Worker answers stateless MCP housekeeping at the edge. Railway still handles tool calls. The origin analytics below only count requests that reach Railway.
+
 ### Analytics
 
 `/api/_stats` reports request counts split by **channel** — `web` (own frontend, tagged via the `x-legalviz-client: web` header), `api` (direct REST callers), and `mcp` — under `channels` (all-time) and `dayChannels` (per day). Individual MCP tool calls appear in `topRoutes` as `mcp:<tool>`.

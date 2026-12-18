@@ -1,0 +1,97 @@
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { registerTools } = require('./register-tools');
+
+const url = 'https://api.legalviz.eu/mcp';
+const headers = { accept: 'application/json, text/event-stream', 'content-type': 'application/json' };
+let worker;
+before(async () => {
+  const { buildWorker } = await import('../worker/build.mjs');
+  const source = await buildWorker();
+  // Exercise the standalone dashboard file. Any unexpected network call fails.
+  const original = global.fetch;
+  try {
+    global.fetch = () => assert.fail('Unexpected origin request');
+    worker = (await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'))).default;
+  } finally {
+    global.fetch = original;
+  }
+});
+
+test('the SDK can connect, ping and list all registered tools without Railway', async () => {
+  const client = new Client({ name: 'worker-test', version: '1' });
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    fetch: (input, init) => worker.fetch(new Request(input, init)),
+  });
+  try {
+    await client.connect(transport);
+    assert.deepEqual(await client.ping(), {});
+    const names = [];
+    registerTools({ registerTool: name => names.push(name) }, {});
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name), names);
+  } finally {
+    await client.close();
+  }
+});
+
+async function rpc(method, params) {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 'a\nb', method, params });
+  const res = await worker.fetch(new Request(url + '/?test', { method: 'POST', headers, body }));
+  assert.equal(res.headers.get('x-legalviz-mcp'), 'edge');
+  assert.equal(res.headers.get('content-type'), 'text/event-stream');
+  const message = JSON.parse((await res.text()).split('\ndata: ')[1]);
+  assert.equal(message.id, 'a\nb');
+  return message;
+}
+
+test('negotiates protocol versions and returns the SDK discovery error', async () => {
+  const params = { capabilities: {}, clientInfo: { name: 'test', version: '1' } };
+  const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/sdk/types.js');
+  for (const version of ['2025-03-26', 'future']) {
+    const { result } = await rpc('initialize', { ...params, protocolVersion: version });
+    assert.equal(result.protocolVersion, version === 'future' ? LATEST_PROTOCOL_VERSION : version);
+  }
+  for (const method of ['resources/list', 'resources/templates/list', 'prompts/list', 'server/discover']) {
+    assert.equal((await rpc(method)).error.code, -32601);
+  }
+});
+
+test('preflight, stateless probes and known missing discovery documents stay local', async () => {
+  const preflight = await worker.fetch(new Request(url, {
+    method: 'OPTIONS', headers: { 'access-control-request-headers': 'mcp-protocol-version' },
+  }));
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'mcp-protocol-version');
+  for (const method of ['GET', 'DELETE', 'HEAD']) {
+    assert.equal((await worker.fetch(new Request(url, { method }))).status, 405);
+  }
+  for (const path of ['/.well-known/oauth-protected-resource', '/mcp/.well-known/openid-configuration']) {
+    assert.equal((await worker.fetch(new Request(new URL(path, url)))).status, 404);
+  }
+});
+
+test('preserves tool calls, batches, unsupported inputs, unrelated paths and streamed responses', async () => {
+  const { createWorker } = await import('../worker/handler.mjs');
+  const tool = { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: 'resolve' } };
+  const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
+  for (const [value, extra, path = '/mcp'] of [
+    [tool], [[ping, tool]], ['{'], [{ ...ping, method: 'custom' }],
+    [ping, { accept: 'application/json' }], [ping, { 'mcp-protocol-version': 'unknown' }],
+    [{ ...ping, params: { pad: 'x'.repeat(102401) } }],
+    [ping, {}, '/mcp-other'], [ping, {}, '/.well-known/security.txt'], [ping, {}, '/api/search'],
+  ]) {
+    const body = typeof value === 'string' ? value : '  ' + JSON.stringify(value);
+    const request = new Request(new URL(path + '?q=1', url), {
+      method: 'POST', headers: { ...headers, ...extra, authorization: 'Bearer test' }, body,
+    });
+    const response = new Response('stream', { status: 429, headers: { 'retry-after': '5' } });
+    const proxy = createWorker({ versions: [] }, async forwarded => {
+      assert.equal(forwarded, request);
+      assert.equal(await forwarded.text(), body);
+      return response;
+    });
+    assert.equal(await proxy.fetch(request), response);
+  }
+});

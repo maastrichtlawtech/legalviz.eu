@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * eurlex — CLI for downloading, parsing, and searching EU legislation.
+ * legalviz — CLI for downloading, parsing, and searching EU legislation.
  *
  * Wraps the same services used by the backend server so everything
  * works locally without running the API.
@@ -159,10 +159,10 @@ const COMMANDS = {};
 
 COMMANDS.fetch = {
   summary: 'Download raw Formex XML for a law by CELEX number',
-  usage: 'eurlex fetch <celex> [--lang ENG] [-o output.xml]',
+  usage: 'legalviz fetch <celex> [--lang ENG] [-o output.xml]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
-    if (!flags.celex) die('CELEX number required.  Usage: eurlex fetch <celex>');
+    if (!flags.celex) die('CELEX number required.  Usage: legalviz fetch <celex>');
     const svc = bootServices();
     if (!svc.validateCelex(flags.celex)) die(`Invalid CELEX format: ${flags.celex}`);
     const lang = svc.validateLang(flags.lang || 'ENG');
@@ -185,7 +185,7 @@ COMMANDS.fetch = {
 
 COMMANDS.parse = {
   summary: 'Parse a local Formex XML file to structured JSON',
-  usage: 'eurlex parse <input.xml> [-o output.json]\n         cat input.xml | eurlex parse',
+  usage: 'legalviz parse <input.xml> [-o output.json]\n         cat input.xml | legalviz parse',
   async run(args) {
     const flags = parseFlags(args, ['input']);
     const { parseFmxXml } = require('../shared/fmx-parser-node');
@@ -210,10 +210,10 @@ COMMANDS.parse = {
 
 COMMANDS.get = {
   summary: 'Download a law by CELEX and output parsed JSON',
-  usage: 'eurlex get <celex> [--lang ENG] [-o output.json]',
+  usage: 'legalviz get <celex> [--lang ENG] [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
-    if (!flags.celex) die('CELEX number required.  Usage: eurlex get <celex>');
+    if (!flags.celex) die('CELEX number required.  Usage: legalviz get <celex>');
     const svc = bootServices();
     if (!svc.validateCelex(flags.celex)) die(`Invalid CELEX format: ${flags.celex}`);
     const lang = svc.validateLang(flags.lang || 'ENG');
@@ -228,10 +228,10 @@ COMMANDS.get = {
 
 COMMANDS['recital-titles'] = {
   summary: 'Generate or read cached AI titles for a law\'s recitals',
-  usage: 'eurlex recital-titles <celex> [--lang ENG] [-o output.json]',
+  usage: 'legalviz recital-titles <celex> [--lang ENG] [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
-    if (!flags.celex) die('CELEX number required.  Usage: eurlex recital-titles <celex>');
+    if (!flags.celex) die('CELEX number required.  Usage: legalviz recital-titles <celex>');
     const svc = bootServices();
     if (!svc.validateCelex(flags.celex)) die(`Invalid CELEX format: ${flags.celex}`);
     const lang = svc.validateLang(flags.lang || 'ENG');
@@ -264,7 +264,7 @@ COMMANDS['recital-titles'] = {
 
 COMMANDS.metadata = {
   summary: 'Fetch SPARQL metadata for a law (entry into force, ELI, etc.)',
-  usage: 'eurlex metadata <celex> [-o output.json]',
+  usage: 'legalviz metadata <celex> [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
     if (!flags.celex) die('CELEX number required.');
@@ -281,7 +281,7 @@ COMMANDS.metadata = {
 
 COMMANDS.amendments = {
   summary: 'List amendments and corrigenda for a law',
-  usage: 'eurlex amendments <celex> [-o output.json]',
+  usage: 'legalviz amendments <celex> [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
     if (!flags.celex) die('CELEX number required.');
@@ -298,7 +298,7 @@ COMMANDS.amendments = {
 
 COMMANDS.implementing = {
   summary: 'List implementing/delegated acts for a law',
-  usage: 'eurlex implementing <celex> [-o output.json]',
+  usage: 'legalviz implementing <celex> [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
     if (!flags.celex) die('CELEX number required.');
@@ -315,7 +315,7 @@ COMMANDS.implementing = {
 
 COMMANDS['case-law'] = {
   summary: 'List CJEU judgments that interpret a law',
-  usage: 'eurlex case-law <celex> [-o output.json]',
+  usage: 'legalviz case-law <celex> [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['celex']);
     if (!flags.celex) die('CELEX number required.');
@@ -335,10 +335,10 @@ COMMANDS['case-law'] = {
 
 COMMANDS.search = {
   summary: 'Search the local law metadata cache',
-  usage: 'eurlex search <query> [--limit 10] [-o output.json]',
+  usage: 'legalviz search <query> [--limit 10] [-o output.json]',
   async run(args) {
     const flags = parseFlags(args, ['query']);
-    if (!flags.query) die('Search query required.  Usage: eurlex search <query>');
+    if (!flags.query) die('Search query required.  Usage: legalviz search <query>');
 
     const { JsonLegalCacheStore, DEFAULT_SEARCH_CACHE_PATH } = require('../search/search-index');
     const legalCacheStore = new JsonLegalCacheStore(process.env.SEARCH_CACHE_PATH || DEFAULT_SEARCH_CACHE_PATH);
@@ -361,7 +361,7 @@ COMMANDS.search = {
 
 COMMANDS.resolve = {
   summary: 'Resolve a legal reference to a CELEX number',
-  usage: 'eurlex resolve <text>                  e.g. "Regulation 2016/679"\n         eurlex resolve --actType regulation --year 2016 --number 679',
+  usage: 'legalviz resolve <text>                  e.g. "Regulation 2016/679"\n         legalviz resolve --actType regulation --year 2016 --number 679',
   async run(args) {
     const flags = parseFlags(args, ['text']);
     const svc = bootServices();
@@ -399,10 +399,10 @@ COMMANDS.resolve = {
 
 COMMANDS['resolve-url'] = {
   summary: 'Resolve a EUR-Lex URL to a CELEX number',
-  usage: 'eurlex resolve-url <url> [--lang ENG]',
+  usage: 'legalviz resolve-url <url> [--lang ENG]',
   async run(args) {
     const flags = parseFlags(args, ['url']);
-    if (!flags.url) die('URL required.  Usage: eurlex resolve-url <url>');
+    if (!flags.url) die('URL required.  Usage: legalviz resolve-url <url>');
     const svc = bootServices();
     let lang = 'ENG';
     if (flags.lang) {
@@ -419,7 +419,7 @@ COMMANDS['resolve-url'] = {
 
 COMMANDS.list = {
   summary: 'List locally cached FMX files',
-  usage: 'eurlex list',
+  usage: 'legalviz list',
   async run(args) {
     const flags = parseFlags(args);
     let files = [];
@@ -436,9 +436,10 @@ COMMANDS.list = {
 // ---------------------------------------------------------------------------
 
 function printHelp() {
-  console.log(`eurlex — CLI for EU legislation (Formex)
+  console.log(`legalviz — CLI for EU legislation (Formex)
+Alias: eurlex
 
-Usage:  eurlex <command> [options]
+Usage:  legalviz <command> [options]
 
 Commands:`);
 
@@ -462,18 +463,18 @@ Environment variables:
   TIMEOUT_MS        HTTP timeout in ms (default: 30000)
 
 Examples:
-  eurlex get 32016R0679                      # Download & parse GDPR as JSON
-  eurlex get 32024R1689 --lang DEU -o ai.json  # AI Act in German
-  eurlex fetch 32022R2065 -o dsa.xml         # Download raw DSA XML
-  eurlex parse dsa.xml                       # Parse local XML to JSON
-  eurlex metadata 32016R0679                 # Entry-into-force, ELI, etc.
-  eurlex amendments 32016R0679               # List GDPR amendments
-  eurlex case-law 32016R0679                 # CJEU judgments citing GDPR
-  eurlex recital-titles 32016R0679           # AI-generated recital titles
-  eurlex search "artificial intelligence"    # Search law metadata
-  eurlex resolve "Regulation 2016/679"       # Resolve reference to CELEX
-  eurlex resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
-  eurlex list                                # Show cached files`);
+  legalviz get 32016R0679                      # Download & parse GDPR as JSON
+  legalviz get 32024R1689 --lang DEU -o ai.json  # AI Act in German
+  legalviz fetch 32022R2065 -o dsa.xml         # Download raw DSA XML
+  legalviz parse dsa.xml                       # Parse local XML to JSON
+  legalviz metadata 32016R0679                 # Entry-into-force, ELI, etc.
+  legalviz amendments 32016R0679               # List GDPR amendments
+  legalviz case-law 32016R0679                 # CJEU judgments citing GDPR
+  legalviz recital-titles 32016R0679           # AI-generated recital titles
+  legalviz search "artificial intelligence"    # Search law metadata
+  legalviz resolve "Regulation 2016/679"       # Resolve reference to CELEX
+  legalviz resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+  legalviz list                                # Show cached files`);
 }
 
 async function main() {
@@ -493,7 +494,7 @@ async function main() {
   const command = COMMANDS[commandName];
   if (!command) {
     console.error(`Unknown command: ${commandName}`);
-    console.error(`Run "eurlex --help" for available commands.`);
+    console.error(`Run "legalviz --help" for available commands.`);
     process.exit(1);
   }
 

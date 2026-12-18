@@ -1,0 +1,78 @@
+name: Publish LegalViz CLI
+
+on:
+  push:
+    branches: [main]
+    paths: [cli/package.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-legalviz
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'maastrichtlawtech/legalviz.eu'
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Check for a stable CLI version bump
+        id: version
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The first package is published manually to establish npm ownership.
+          if ! git cat-file -e "$BEFORE:cli/package.json"; then
+            echo "No previous CLI manifest. Skipping initial publication."
+            exit 0
+          fi
+          git show "$BEFORE:cli/package.json" > "$RUNNER_TEMP/previous.json"
+          node <<'JS'
+          const previous = require(process.env.RUNNER_TEMP + '/previous.json');
+          const current = require('./cli/package.json');
+          if (current.version === previous.version) process.exit(0);
+          if (current.name !== 'legalviz' || !/^\d+\.\d+\.\d+$/.test(current.version)) {
+            throw Error('Expected a stable legalviz version');
+          }
+          if (current.version.localeCompare(previous.version, 'en', { numeric: true }) <= 0) {
+            throw Error('CLI version must increase');
+          }
+          require('node:fs').appendFileSync(process.env.GITHUB_OUTPUT, 'release=true\n');
+          JS
+      - if: steps.version.outputs.release == 'true'
+        run: npm ci
+      - if: steps.version.outputs.release == 'true'
+        run: bash cli/smoke.sh "$RUNNER_TEMP"
+      - if: steps.version.outputs.release == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: legalviz
+          path: ${{ runner.temp }}/legalviz-*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: legalviz
+      - run: npm publish ./legalviz-*.tgz --access public --provenance --ignore-scripts

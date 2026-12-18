@@ -13,7 +13,7 @@ npm test                      # node --test search/*.test.js shared/*.test.js ro
 npm run test:search           # search tests only
 npm run build:search-cache    # build the MiniSearch metadata cache into search/data/
 npm run build:sqlite-data     # convert search + case-law JSON into the runtime SQLite store
-npx eurlex <command>          # CLI (or `npm link` once, then `eurlex …`)
+node bin/eurlex.js <command> # Local CLI source. The npm package is legalviz.
 ```
 
 Single test file: `node --test search/search-ranking.test.js`.

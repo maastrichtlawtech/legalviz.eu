@@ -25,7 +25,7 @@ Single test file (backend, node:test): `cd backend && node --test search/search-
 
 The fmxParser.test.js is a vitest test (not part of the backend node:test glob).
 
-Backend CLI (`eurlex`) commands are documented in [backend/README.md](backend/README.md); run via `npx eurlex <command>` from `backend/` after `npm install`.
+The [CLI](backend/README.md) is packaged as `legalviz` with an `eurlex` alias. Run the local source with `node bin/eurlex.js <command>` from `backend/` after `npm install`. The npm package named `eurlex` is unrelated.
 
 The production API is live at `https://api.legalviz.eu` — useful for checking what the deployed parser/search actually returns without building the local data caches, e.g. `curl -s https://api.legalviz.eu/api/laws/32016R0679/parsed`. Routes are defined in [backend/routes/api-routes.js](backend/routes/api-routes.js). It is read-only from your side: never treat it as a place to write or mutate state, and remember it serves *deployed* code and *published* caches, so it can lag local changes (see [Cache & version invalidation](#cache--version-invalidation)).
 

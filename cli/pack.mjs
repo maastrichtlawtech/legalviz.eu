@@ -11,7 +11,7 @@ import manifest from './package.json' with { type: 'json' };
 const backend = resolve(import.meta.dirname, '../backend');
 const { metafile } = await build({
   absWorkingDir: backend,
-  entryPoints: [manifest.bin.eurlex],
+  entryPoints: [manifest.bin.legalviz],
   platform: 'node', packages: 'external',
   bundle: true, write: false, metafile: true,
 });

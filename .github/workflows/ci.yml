@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@v5
         with: { node-version: '24' }
       - run: npm ci
-      - name: Install and test the standalone eurlex tarball
+      - name: Install and test the standalone legalviz tarball
         run: bash cli/smoke.sh
       - run: npm ci --prefix backend
       - run: npm run lint

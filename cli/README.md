@@ -1,23 +1,25 @@
 # LegalViz CLI
 
-With Node.js 24 or later and npm, install the downloaded tarball from its folder.
-Use a writable npm prefix whose executables are on your PATH. npm downloads the
-dependencies during installation. No API server or source checkout is required.
+Use Node.js 24 or later. Both `legalviz` and its alias `eurlex` run the same CLI
+and share the same cache. No API server or checkout is required.
 
 ```sh
-npm install -g ./eurlex-1.0.0.tgz
-eurlex --help
-eurlex --version
-eurlex get 32016R0679 -o gdpr.json
+npm install -g legalviz
+legalviz --help
+legalviz --version
+legalviz get 32016R0679 -o gdpr.json
 ```
 
-The last command downloads the GDPR from the EU and writes structured JSON.
-To save the original Formex XML for later, run `eurlex fetch 32016R0679 -o gdpr.xml`.
-You can then run `eurlex parse gdpr.xml -o gdpr.json` offline.
+For a one-off command, run `npx legalviz get 32016R0679`. If you have a local
+tarball, install it with `npm install -g ./legalviz-1.0.0.tgz`.
+
+`legalviz get 32016R0679` downloads the GDPR from the EU and writes structured JSON.
+To save the original Formex XML for later, run `legalviz fetch 32016R0679 -o gdpr.xml`.
+You can then run `legalviz parse gdpr.xml -o gdpr.json` offline.
 
 ## Where downloads go
 
-Run `eurlex list` to see the cache directory. The CLI uses `CACHE_DIR` first,
+Run `legalviz list` to see the cache directory. The CLI uses `CACHE_DIR` first,
 then the legacy `FMX_DIR`, then the platform default.
 
 | Platform | Default |
@@ -33,15 +35,15 @@ The upgrade never moves or deletes old files. The API server keeps its own defau
 
 ## Local search
 
-`eurlex search` needs a separate index. Download `search-cache.json.gz` from
+`legalviz search` needs a separate index. Download `search-cache.json.gz` from
 [a LegalViz data release](https://github.com/maastrichtlawtech/legalviz.eu/releases/tag/data-2026-10-05.01)
 or use the output of `npm run build:search-cache` in the repository's `backend` directory.
 Point `SEARCH_CACHE_PATH` at the file, compressed or uncompressed.
 
 ```sh
 export SEARCH_CACHE_PATH="$PWD/search-cache.json.gz"
-eurlex search "data protection"
-eurlex resolve "Regulation 2016/679"
+legalviz search "data protection"
+legalviz resolve "Regulation 2016/679"
 ```
 
 Search never sends queries to a hosted API. Without the index it reports an error.

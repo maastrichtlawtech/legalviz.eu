@@ -16,7 +16,8 @@ npm install
 
 ### CLI setup
 
-See the [standalone CLI guide](../cli/README.md) for cache locations, reuse of
+Install with `npm install -g legalviz` or run `npx legalviz --help`.
+The `eurlex` alias shares the same cache. See the [standalone CLI guide](../cli/README.md) for cache locations, reuse of
 an old cache and local search index setup. To build the tarball from the
 repository root, install the root development dependencies with `npm ci`,
 then run `node cli/pack.mjs`. No backend installation is needed.
@@ -24,18 +25,19 @@ then run `node cli/pack.mjs`. No backend installation is needed.
 The packer follows imports from the CLI entry point with esbuild and copies
 the original source files. Declare new external packages in `cli/package.json`.
 Run `bash cli/smoke.sh` to test a clean installation outside the checkout.
+See [npm publishing](../cli/PUBLISHING.md) for release setup.
 
 ```bash
-npm install -g ./eurlex-1.0.0.tgz
-eurlex --help
-eurlex --version
-eurlex get 32016R0679 -o gdpr.json
+npm install -g ./legalviz-1.0.0.tgz
+legalviz --help
+legalviz --version
+legalviz get 32016R0679 -o gdpr.json
 ```
 
 For development in `backend/` after `npm install`:
 
 ```bash
-npx eurlex get 32016R0679
+node bin/eurlex.js get 32016R0679
 ```
 
 Or link globally to use `eurlex` anywhere:
@@ -126,28 +128,28 @@ then publish the new artifacts and bump `DATA_RELEASE_TAG` /
 
 ## CLI
 
-The `eurlex` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
+The `legalviz` command exposes the same functionality as the API server so you can work with EU legislation locally without running the server.
 
 ```bash
-npx eurlex <command> [options]
+npx legalviz <command> [options]
 ```
 
 ### Commands
 
 | Command | Description |
 |---------|-------------|
-| `eurlex get <celex>` | Download a law by CELEX, parse it, output structured JSON |
-| `eurlex fetch <celex>` | Download raw Formex XML (no parsing) |
-| `eurlex parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
-| `eurlex metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
-| `eurlex amendments <celex>` | List amendments and corrigenda |
-| `eurlex implementing <celex>` | List implementing/delegated acts |
-| `eurlex case-law <celex>` | List CJEU judgments that cite the law |
-| `eurlex recital-titles <celex>` | Generate or read cached AI titles for recitals |
-| `eurlex search <query>` | Search the local law metadata cache |
-| `eurlex resolve <text>` | Resolve a legal reference to a CELEX number |
-| `eurlex resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
-| `eurlex list` | List locally cached FMX files |
+| `legalviz get <celex>` | Download a law by CELEX, parse it, output structured JSON |
+| `legalviz fetch <celex>` | Download raw Formex XML (no parsing) |
+| `legalviz parse <file>` | Parse a local Formex XML file to JSON (or pipe via stdin) |
+| `legalviz metadata <celex>` | Fetch SPARQL metadata (entry-into-force, ELI, etc.) |
+| `legalviz amendments <celex>` | List amendments and corrigenda |
+| `legalviz implementing <celex>` | List implementing/delegated acts |
+| `legalviz case-law <celex>` | List CJEU judgments that cite the law |
+| `legalviz recital-titles <celex>` | Generate or read cached AI titles for recitals |
+| `legalviz search <query>` | Search the local law metadata cache |
+| `legalviz resolve <text>` | Resolve a legal reference to a CELEX number |
+| `legalviz resolve-url <url>` | Resolve a EUR-Lex URL to a CELEX number |
+| `legalviz list` | List locally cached FMX files |
 
 Every command supports `--help` for detailed usage.
 
@@ -155,36 +157,36 @@ Every command supports `--help` for detailed usage.
 
 ```bash
 # Download & parse laws
-eurlex get 32016R0679                            # GDPR (English, stdout)
-eurlex get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
-eurlex get 32022R2065 | jq '.articles | length'  # count DSA articles
+legalviz get 32016R0679                            # GDPR (English, stdout)
+legalviz get 32024R1689 --lang DEU -o ai-act.json  # AI Act in German → file
+legalviz get 32022R2065 | jq '.articles | length'  # count DSA articles
 
 # Raw XML download
-eurlex fetch 32016R0679 -o gdpr.xml
+legalviz fetch 32016R0679 -o gdpr.xml
 
 # Parse a local file
-eurlex parse gdpr.xml -o gdpr.json
-cat gdpr.xml | eurlex parse | jq '.definitions'
+legalviz parse gdpr.xml -o gdpr.json
+cat gdpr.xml | legalviz parse | jq '.definitions'
 
 # Metadata & related acts
-eurlex metadata 32016R0679
-eurlex amendments 32016R0679
-eurlex implementing 32016R0679
-eurlex case-law 32016R0679
+legalviz metadata 32016R0679
+legalviz amendments 32016R0679
+legalviz implementing 32016R0679
+legalviz case-law 32016R0679
 
 # Optional AI features (requires OPENROUTER_API_KEY or feature-specific keys)
-eurlex recital-titles 32016R0679
+legalviz recital-titles 32016R0679
 
 # Search & resolve
-eurlex search "artificial intelligence" --limit 5
-eurlex resolve "Regulation 2016/679"
-eurlex resolve --actType directive --year 2018 --number 1972
-eurlex resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
+legalviz search "artificial intelligence" --limit 5
+legalviz resolve "Regulation 2016/679"
+legalviz resolve --actType directive --year 2018 --number 1972
+legalviz resolve-url "https://eur-lex.europa.eu/eli/reg/2016/679/oj"
 ```
 
 ### Parsed JSON structure
 
-`eurlex get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
+`legalviz get 32016R0679` (and `GET /api/laws/32016R0679/parsed`) returns:
 
 ```json
 {
@@ -467,16 +469,15 @@ There are three ways to consume EU law data from outside JavaScript.
 
 ### Option 1: Call the CLI from a subprocess
 
-The simplest approach — no server needed. The CLI outputs JSON to stdout.
+With `legalviz` installed globally, run it from any directory. The CLI outputs JSON to stdout.
 
 ```python
 import subprocess, json
 
 def get_law(celex, lang="ENG"):
     result = subprocess.run(
-        ["npx", "eurlex", "get", celex, "--lang", lang],
-        capture_output=True, text=True, check=True,
-        cwd="path/to/backend"
+        ["legalviz", "get", celex, "--lang", lang],
+        capture_output=True, text=True, check=True
     )
     return json.loads(result.stdout)
 
@@ -492,14 +493,14 @@ Works the same for any command:
 ```python
 # Metadata
 meta = json.loads(subprocess.run(
-    ["npx", "eurlex", "metadata", "32016R0679"],
-    capture_output=True, text=True, cwd="path/to/backend"
+    ["legalviz", "metadata", "32016R0679"],
+    capture_output=True, text=True, check=True
 ).stdout)
 
 # Resolve a reference
 ref = json.loads(subprocess.run(
-    ["npx", "eurlex", "resolve", "Directive 2018/1972"],
-    capture_output=True, text=True, cwd="path/to/backend"
+    ["legalviz", "resolve", "Directive 2018/1972"],
+    capture_output=True, text=True, check=True
 ).stdout)
 ```
 
@@ -529,7 +530,7 @@ For batch jobs, write JSON files and process them separately:
 ```bash
 # Download multiple laws
 for celex in 32016R0679 32024R1689 32022R1925 32022R2065; do
-  eurlex get "$celex" -o "${celex}.json"
+  legalviz get "$celex" -o "${celex}.json"
 done
 ```
 
@@ -548,7 +549,7 @@ The same patterns work — call the CLI via your language's subprocess API, or m
 ```r
 # R example
 library(jsonlite)
-gdpr <- fromJSON(system("npx eurlex get 32016R0679", intern = TRUE))
+gdpr <- fromJSON(system("legalviz get 32016R0679", intern = TRUE))
 ```
 
 ## Search

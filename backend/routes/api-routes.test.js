@@ -214,6 +214,14 @@ test("GET /api/resolve-reference returns cache-backed resolution payload", async
   assert.equal(res.payload.resolved.source, "search-cache");
 });
 
+test("GET / identifies the licence and source repository", async () => {
+  const { app } = registerTestRoutes();
+  const res = createResponseRecorder();
+  await app.routes.get("/")({}, res);
+  assert.equal(res.payload.license, "AGPL-3.0-only");
+  assert.equal(res.payload.sourceCode, "https://github.com/maastrichtlawtech/legalviz.eu");
+});
+
 test("GET /api/meta surfaces the dataset build timestamps stamped by the offline builders", async () => {
   const { app } = registerTestRoutes();
   const handler = app.routes.get("/api/meta");

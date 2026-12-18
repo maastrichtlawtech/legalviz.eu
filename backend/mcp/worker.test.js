@@ -51,6 +51,7 @@ test('negotiates protocol versions and returns the SDK discovery error', async (
   const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/sdk/types.js');
   for (const version of ['2025-03-26', 'future']) {
     const { result } = await rpc('initialize', { ...params, protocolVersion: version });
+    assert.equal(result.serverInfo.websiteUrl, 'https://github.com/maastrichtlawtech/legalviz.eu');
     assert.equal(result.protocolVersion, version === 'future' ? LATEST_PROTOCOL_VERSION : version);
   }
   for (const method of ['resources/list', 'resources/templates/list', 'prompts/list', 'server/discover']) {

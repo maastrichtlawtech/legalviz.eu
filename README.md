@@ -106,7 +106,15 @@ Contributions are welcome. Please open an issue first for major changes.
 
 ## License
 
-GPLv3.0 — see [LICENSE](LICENSE).
+LegalViz’s own code, including the web app, API, MCP server and CLI, is licensed
+under the [GNU Affero General Public License version 3 only](LICENSE)
+(`AGPL-3.0-only`). Third-party code, fonts and legal documents retain their
+own terms.
+
+[Get the source code](https://github.com/maastrichtlawtech/legalviz.eu).
+If you run a modified version over a network, prominently offer remote users
+free access to the corresponding source for your version. Update the source
+links in the web app, API and MCP server to point to that version.
 
 ## Credits
 

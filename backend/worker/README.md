@@ -2,6 +2,8 @@
 
 The public URL stays `https://api.legalviz.eu/mcp`. The Worker serves MCP 2026-07-28 `server/discover` and `tools/list` as JSON. It also handles the legacy SSE handshake and catalogue, pings, the initialised notification, preflight and known unsupported probes. Tool calls, batches, unfamiliar messages and unrelated paths go to the existing origin. No database, environment variables, analytics token or Railway deployment are required.
 
+The tool catalogue is static. Both protocols advertise `tools.listChanged: false`. For clients that still send `subscriptions/listen`, the Worker acknowledges an empty set of notifications and immediately completes the stream. If the server gains live notifications, update the Worker before advertising them.
+
 ## Automatic updates from GitHub Actions
 
 After the first dashboard deployment, configure [repository Actions settings](https://github.com/maastrichtlawtech/legalviz.eu/settings/secrets/actions). Use a dedicated Cloudflare API token scoped to the existing Worker where possible, with permission to read and deploy Worker versions (Workers Scripts Edit for the relevant account). No DNS or route permissions are needed.

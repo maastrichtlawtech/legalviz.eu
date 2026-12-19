@@ -92,16 +92,39 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
     return isObject(meta['io.modelcontextprotocol/clientCapabilities']) && (client === undefined || validClient(client))
   }
 
-  // Only serve the two public, parameter-independent modern responses. Leave
-  // header mismatches, unfamiliar envelopes and tool calls to SDK validation.
+  function validFilter(filter) {
+    if (!isObject(filter)) return false
+    for (const key of ['toolsListChanged', 'promptsListChanged', 'resourcesListChanged']) {
+      if (filter[key] !== undefined && typeof filter[key] !== 'boolean') return false
+    }
+    const resources = filter.resourceSubscriptions
+    return resources === undefined || (Array.isArray(resources) && resources.every(uri => typeof uri === 'string'))
+  }
+
+  // Match the SDK's empty subscription: acknowledge no events, then send the
+  // terminal result so clients can distinguish completion from a dropped SSE.
+  function finishSubscription(id, filter) {
+    if (!validFilter(filter)) {
+      const error = { code: -32602, message: "Invalid params: 'notifications' is required and must be a valid SubscriptionFilter" }
+      return reply('subscriptions/listen', 200, JSON.stringify({ jsonrpc: '2.0', error, id }), { 'Content-Type': 'application/json' })
+    }
+    const stamp = { 'io.modelcontextprotocol/subscriptionId': id }
+    const ack = { jsonrpc: '2.0', method: 'notifications/subscriptions/acknowledged', params: { notifications: {}, _meta: stamp } }
+    const result = { resultType: 'complete', _meta: { ...stamp, 'io.modelcontextprotocol/serverInfo': init.serverInfo } }
+    const body = [ack, { jsonrpc: '2.0', id, result }].map(message => `event: message\ndata: ${JSON.stringify(message)}\n\n`).join('')
+    return reply('subscriptions/listen', 200, body, { 'Content-Type': 'text/event-stream' })
+  }
+
+  // Leave header mismatches, unfamiliar envelopes and tool calls to the SDK.
   function handleModern(request, { id, method, params }, version) {
-    if (method !== 'server/discover' && method !== 'tools/list') return origin(request)
+    if (!['server/discover', 'tools/list', 'subscriptions/listen'].includes(method)) return origin(request)
     if (version !== modern?.revision || request.headers.get('mcp-method') !== method) return origin(request)
     const meta = params?._meta
     if (method === 'server/discover' && meta === undefined) {
       return reply(method, 400, JSON.stringify({ jsonrpc: '2.0', id, error: modern.missingMeta }), { 'Content-Type': 'application/json' })
     }
     if (!validEnvelope(meta, version) || params.cursor !== undefined) return origin(request)
+    if (method === 'subscriptions/listen') return finishSubscription(id, params.notifications)
     const result = method === 'server/discover' ? modern.discover : modern.tools
     return reply(method, 200, JSON.stringify({ jsonrpc: '2.0', id, result }), { 'Content-Type': 'application/json' })
   }
@@ -139,6 +162,7 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
       case 'resources/templates/list':
       case 'prompts/list':
       case 'server/discover':
+      case 'subscriptions/listen':
         payload = { error: { code: -32601, message: 'Method not found' } }
         break
       default:

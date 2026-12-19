@@ -88,6 +88,7 @@ test('Express serves legacy and modern clients on one stateless endpoint', async
     try {
       await client.connect(new StreamableHTTPClientTransport(url));
       assert.equal(client.getProtocolEra(), mode === 'legacy' ? 'legacy' : 'modern');
+      assert.equal(client.getServerCapabilities().tools.listChanged, false);
       const { tools } = await client.listTools();
       assert.ok(tools.some(tool => tool.name === 'search_eu_law'));
       const result = await client.callTool({ name: 'search_eu_law', arguments: { query: 'GDPR' } });

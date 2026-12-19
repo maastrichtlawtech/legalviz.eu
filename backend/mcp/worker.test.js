@@ -45,6 +45,7 @@ test('the SDK can connect, ping and list all registered tools without Railway', 
   });
   try {
     await client.connect(transport);
+    assert.equal(client.getServerCapabilities().tools.listChanged, false);
     assert.deepEqual(await client.ping(), {});
     const names = [];
     registerTools({ registerTool: name => names.push(name) }, {});
@@ -67,6 +68,7 @@ test('modern discovery and tool listing negotiate directly at the edge without l
   try {
     await client.connect(transport);
     assert.equal(client.getProtocolEra(), 'modern');
+    assert.equal(client.getServerCapabilities().tools.listChanged, false);
     assert.equal(client.getServerVersion().websiteUrl, 'https://github.com/maastrichtlawtech/legalviz.eu');
     const names = [];
     registerTools({ registerTool: name => names.push(name) }, {});
@@ -95,8 +97,36 @@ test('negotiates legacy versions and preserves the legacy method-not-found respo
     assert.equal(result.serverInfo.websiteUrl, 'https://github.com/maastrichtlawtech/legalviz.eu');
     assert.equal(result.protocolVersion, version === 'future' ? LATEST_PROTOCOL_VERSION : version);
   }
-  for (const method of ['resources/list', 'resources/templates/list', 'prompts/list', 'server/discover']) {
+  for (const method of ['resources/list', 'resources/templates/list', 'prompts/list', 'server/discover', 'subscriptions/listen']) {
     assert.equal((await rpc(method)).error.code, -32601);
+  }
+});
+
+test('subscriptions finish at the edge with the same frames and validation errors as the SDK', async () => {
+  const handler = createLegalVizHandler({});
+  const method = 'subscriptions/listen';
+  const version = '2026-07-28';
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} };
+  try {
+    for (const [id, notifications] of [
+      [0, { toolsListChanged: true }],
+      ['a\nb', { resourcesListChanged: true, promptsListChanged: true, resourceSubscriptions: ['file:///test'] }],
+      [2, {}], [3, undefined], [4, { toolsListChanged: 'yes' }], [5, { resourceSubscriptions: [1] }],
+    ]) {
+      const request = new Request(url, {
+        method: 'POST', signal: AbortSignal.timeout(2000),
+        headers: { ...headers, 'mcp-method': method, 'mcp-protocol-version': version },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method, params: { _meta, notifications } }),
+      });
+      const expected = await handler.fetch(request.clone());
+      const actual = await worker.fetch(request);
+      assert.equal(actual.headers.get('x-legalviz-mcp'), 'edge');
+      assert.equal(actual.status, expected.status);
+      assert.equal(actual.headers.get('content-type'), expected.headers.get('content-type'));
+      assert.equal(await actual.text(), await expected.text());
+    }
+  } finally {
+    await handler.close();
   }
 });
 

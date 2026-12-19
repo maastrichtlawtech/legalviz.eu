@@ -83,7 +83,9 @@ function methodNotAllowed(req, res) {
 // The SDK selects the per-request protocol or the legacy initialize handshake.
 function createLegalVizHandler(deps) {
   return createMcpHandler(() => {
-    const server = new McpServer(SERVER_INFO);
+    // The catalogue is fixed for the lifetime of a deployment. Without an
+    // explicit opt-out the SDK advertises changes and keeps listeners alive.
+    const server = new McpServer(SERVER_INFO, { capabilities: { tools: { listChanged: false } } });
     registerTools(server, deps);
     return server;
   }, { legacy: 'stateless' });

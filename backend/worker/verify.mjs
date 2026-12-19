@@ -50,6 +50,12 @@ async function metadata(send) {
   const subscription = await request(send, 'subscriptions/listen', true)
   const modern = await request(send, 'tools/list', true)
   const legacy = await request(send, 'tools/list', false)
+  const card = await send(new Request('https://api.legalviz.eu/.well-known/mcp/server-card/mcp', {
+    signal: AbortSignal.timeout(10000),
+  }))
+  if (card.status !== 404 || card.headers.get('x-legalviz-mcp') !== 'edge') {
+    throw new Error('Expected the missing MCP server card to be handled at the edge')
+  }
   if (!discovery.supportedVersions?.includes(revision) || !modern.tools?.length || !legacy.tools?.length) {
     throw new Error('Missing discovery revision or tool catalogue')
   }

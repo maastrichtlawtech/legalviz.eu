@@ -1,6 +1,7 @@
 // Self-contained so the build can emit a single ES module for the dashboard.
 export function createWorker({ init, catalogue, versions, modern }, origin = fetch) {
   const discovery = new Set([
+    '/.well-known/mcp/server-card/mcp',
     '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource',
     '/.well-known/openid-configuration',
     '/.well-known/oauth-protected-resource/mcp', '/mcp/.well-known/oauth-protected-resource',

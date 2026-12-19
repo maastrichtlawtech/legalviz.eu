@@ -196,6 +196,21 @@ test('preflight, stateless probes and known missing discovery documents stay loc
   }
 });
 
+test('Mistral server-card probes get the origin 404 at the edge without claiming other discovery paths', async () => {
+  const card = new URL('/.well-known/mcp/server-card/mcp', url);
+  for (const method of ['GET', 'HEAD']) {
+    const response = await worker.fetch(new Request(card, { method }));
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get('x-legalviz-mcp'), 'edge');
+    assert.equal(await response.text(), '');
+  }
+  const { createWorker } = await import('../worker/handler.mjs');
+  const proxy = createWorker({}, request => request);
+  for (const request of [new Request(card + '-other'), new Request(card, { method: 'POST' })]) {
+    assert.equal(await proxy.fetch(request), request);
+  }
+});
+
 test('preserves tool calls, batches, unsupported inputs, unrelated paths and streamed responses', async () => {
   const { createWorker } = await import('../worker/handler.mjs');
   const tool = { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: 'resolve' } };

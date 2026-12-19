@@ -182,6 +182,45 @@ test('modern calls reach the SDK and mismatched discovery headers cannot select 
   }
 });
 
+test('REST preflights mirror Express CORS without contacting Railway', async () => {
+  for (const [path, requested] of [
+    ['/api/laws/32016R0679/parsed?lang=ENG', 'content-type,x-legalviz-client'],
+    ['/api/meta', null],
+  ]) {
+    const request = new Request(new URL(path, url), {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://legalviz.eu', 'Access-Control-Request-Method': 'GET' },
+    });
+    if (requested) request.headers.set('Access-Control-Request-Headers', requested);
+    const response = await worker.fetch(request);
+    assert.equal(response.status, 204);
+    assert.equal(response.body, null);
+    assert.equal(response.headers.get('x-legalviz-mcp'), 'edge');
+    assert.equal(response.headers.get('access-control-allow-origin'), '*');
+    assert.equal(response.headers.get('access-control-allow-methods'), 'GET,HEAD,PUT,PATCH,POST,DELETE');
+    assert.equal(response.headers.get('access-control-allow-headers'), requested);
+    assert.equal(response.headers.get('access-control-expose-headers'), 'X-Law-Source');
+    assert.equal(response.headers.get('access-control-allow-credentials'), null);
+    assert.equal(response.headers.get('vary'), 'Access-Control-Request-Headers');
+  }
+});
+
+test('REST forwarding preserves requests and responses, including headers and streaming bodies', async () => {
+  const { createWorker } = await import('../worker/handler.mjs');
+  for (const method of ['GET', 'HEAD', 'POST', 'DELETE', 'OPTIONS']) {
+    const target = method === 'OPTIONS' ? '/api-other' : '/api/search?q=test';
+    const request = new Request(new URL(target, url), { method, headers: { 'x-legalviz-client': 'web' } });
+    const response = new Response('stream', { headers: { 'X-Law-Source': 'mirror' } });
+    const proxy = createWorker({}, incoming => {
+      assert.equal(incoming, request);
+      return response;
+    });
+    assert.equal(await proxy.fetch(request), response);
+  }
+  const other = new Request('https://legalviz.eu/api/meta', { method: 'OPTIONS' });
+  assert.equal(await createWorker({}, req => req).fetch(other), other);
+});
+
 test('preflight, stateless probes and known missing discovery documents stay local', async () => {
   const preflight = await worker.fetch(new Request(url, {
     method: 'OPTIONS', headers: { 'access-control-request-headers': 'mcp-protocol-version' },

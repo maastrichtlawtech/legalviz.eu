@@ -42,6 +42,17 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
     }
   }
 
+  // Match the global cors() middleware in backend/server.js.
+  function preflight(headers, kind) {
+    const requested = headers.get('access-control-request-headers')
+    return reply(kind, 204, null, {
+      'Access-Control-Allow-Methods': 'GET,HEAD,PUT,PATCH,POST,DELETE',
+      ...(requested && { 'Access-Control-Allow-Headers': requested }),
+      'Access-Control-Expose-Headers': 'X-Law-Source',
+      Vary: 'Access-Control-Request-Headers',
+    })
+  }
+
   return { async fetch(request) {
     const { hostname, pathname } = new URL(request.url)
     const { method, headers } = request
@@ -51,12 +62,11 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
       })
     }
     if (discovery.has(pathname) && ['GET', 'HEAD'].includes(method)) return reply('discovery', 404)
+    if (hostname === 'api.legalviz.eu' && pathname.startsWith('/api/')) {
+      return method === 'OPTIONS' ? preflight(headers, 'rest-preflight') : origin(request)
+    }
     if (pathname !== '/mcp' && pathname !== '/mcp/') return origin(request)
-    if (method === 'OPTIONS') return reply('preflight', 204, null, {
-      'Access-Control-Allow-Methods': 'GET,HEAD,PUT,PATCH,POST,DELETE',
-      'Access-Control-Allow-Headers': headers.get('access-control-request-headers') || '',
-      Vary: 'Access-Control-Request-Headers',
-    })
+    if (method === 'OPTIONS') return preflight(headers, 'preflight')
     if (['GET', 'HEAD', 'DELETE'].includes(method)) {
       return reply('stateless', 405, method === 'HEAD' ? null : JSON.stringify({
         jsonrpc: '2.0', id: null, error: {

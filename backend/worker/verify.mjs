@@ -41,6 +41,25 @@ function subscriptionFrames(text, id) {
   return frames
 }
 
+async function verifyPreflight(send) {
+  const requested = 'content-type,x-legalviz-client'
+  const response = await send(new Request('https://api.legalviz.eu/api/meta', {
+    method: 'OPTIONS', signal: AbortSignal.timeout(10000),
+    headers: {
+      Origin: 'https://legalviz.eu',
+      'Access-Control-Request-Method': 'GET',
+      'Access-Control-Request-Headers': requested,
+    },
+  }))
+  const headers = response.headers
+  if (response.status !== 204 || headers.get('x-legalviz-mcp') !== 'edge' ||
+      headers.get('access-control-allow-origin') !== '*' ||
+      headers.get('access-control-allow-headers') !== requested ||
+      !headers.get('access-control-allow-methods')?.split(',').includes('GET')) {
+    throw new Error('Expected REST preflight at the edge')
+  }
+}
+
 async function metadata(send) {
   const discovery = await request(send, 'server/discover', true)
   const init = await request(send, 'initialize', false)
@@ -50,6 +69,7 @@ async function metadata(send) {
   const subscription = await request(send, 'subscriptions/listen', true)
   const modern = await request(send, 'tools/list', true)
   const legacy = await request(send, 'tools/list', false)
+  await verifyPreflight(send)
   const card = await send(new Request('https://api.legalviz.eu/.well-known/mcp/server-card/mcp', {
     signal: AbortSignal.timeout(10000),
   }))
@@ -66,7 +86,7 @@ const expected = await metadata(request => worker.fetch(request))
 for (let attempt = 1; attempt <= 8; attempt++) {
   try {
     if (!isDeepStrictEqual(await metadata(fetch), expected)) throw new Error('Live MCP metadata differs from build')
-    console.log(`Verified ${expected.modern.tools.length} tools, both protocols and subscription completion at the edge`)
+    console.log(`Verified ${expected.modern.tools.length} tools, both protocols, subscription completion and REST preflight at the edge`)
     break
   } catch (error) {
     if (attempt === 8) throw error

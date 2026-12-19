@@ -20,6 +20,24 @@ before(async () => {
   }
 });
 
+test('only the API robots file disallows crawling and never contacts Railway', async () => {
+  const robots = 'https://api.legalviz.eu/robots.txt';
+  for (const method of ['GET', 'HEAD']) {
+    const response = await worker.fetch(new Request(robots, { method }));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'text/plain; charset=utf-8');
+    assert.equal(response.headers.get('x-legalviz-mcp'), 'edge');
+    assert.equal(await response.text(), method === 'GET' ? 'User-agent: *\nDisallow: /\n' : '');
+  }
+  const { createWorker } = await import('../worker/handler.mjs');
+  const proxy = createWorker({}, request => request);
+  for (const request of [
+    new Request('https://legalviz.eu/robots.txt'),
+    new Request(robots + '.bak'),
+    new Request(robots, { method: 'POST' }),
+  ]) assert.equal(await proxy.fetch(request), request);
+});
+
 test('the SDK can connect, ping and list all registered tools without Railway', async () => {
   const client = new Client({ name: 'worker-test', version: '1' });
   const transport = new StreamableHTTPClientTransport(new URL(url), {

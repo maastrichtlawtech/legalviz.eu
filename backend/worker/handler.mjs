@@ -42,8 +42,13 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
   }
 
   return { async fetch(request) {
-    const { pathname } = new URL(request.url)
+    const { hostname, pathname } = new URL(request.url)
     const { method, headers } = request
+    if (hostname === 'api.legalviz.eu' && pathname === '/robots.txt' && ['GET', 'HEAD'].includes(method)) {
+      return reply('robots', 200, method === 'HEAD' ? null : 'User-agent: *\nDisallow: /\n', {
+        'Content-Type': 'text/plain; charset=utf-8',
+      })
+    }
     if (discovery.has(pathname) && ['GET', 'HEAD'].includes(method)) return reply('discovery', 404)
     if (pathname !== '/mcp' && pathname !== '/mcp/') return origin(request)
     if (method === 'OPTIONS') return reply('preflight', 204, null, {

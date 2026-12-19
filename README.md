@@ -34,12 +34,14 @@ Beyond the web app, this repository includes tools for anyone who wants to work 
 
 The `legalviz` command-line tool lets you download any EU law and get it back as clean, structured JSON instead of raw XML. You can look up metadata (entry into force, amendments, implementing acts), search across legislation by keyword, or resolve a legal reference like "Regulation 2016/679" to its official identifier. A REST API provides the same functionality over HTTP, so you can integrate it into scripts in any language.
 
-With Node.js 24+, install the [LegalViz CLI](cli/README.md) and download the GDPR as JSON.
+With Node.js 24+, try the [LegalViz CLI](cli/README.md) by downloading the GDPR as JSON.
 
 ```bash
-npm install -g legalviz
-legalviz get 32016R0679
+npx legalviz get 32016R0679
 ```
+
+On the first run, npm may ask `Ok to proceed? (y)`. Press Enter to install the package in npm’s cache and run the command.
+For regular use, install it globally with `npm install -g legalviz`.
 
 See the [command reference](backend/README.md#cli) for all available commands.
 

@@ -3,13 +3,24 @@
 With Node.js 24+, download the GDPR as JSON without running a server.
 
 ```sh
+npx legalviz get 32016R0679
+```
+
+On the first run, npm may ask `Ok to proceed? (y)`. Press Enter to install
+LegalViz in npm’s cache and run the command.
+
+If a script redirects output to a file, the prompt can end up in the JSON.
+Use `npx -y legalviz get 32016R0679 > gdpr.json` to skip confirmation in that case.
+
+For regular use, install LegalViz globally. `eurlex` is an alias for `legalviz`.
+
+```sh
 npm install -g legalviz
 legalviz --help
 legalviz --version
 legalviz get 32016R0679 -o gdpr.json
 ```
 
-`eurlex` is an alias. For one-off use, run `npx legalviz get 32016R0679`.
 To install a local tarball, run `npm install -g ./legalviz-1.0.0.tgz`.
 Save XML with `legalviz fetch 32016R0679 -o gdpr.xml`, then run
 `legalviz parse gdpr.xml` offline.

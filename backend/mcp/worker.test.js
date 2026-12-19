@@ -1,6 +1,7 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { Client, StreamableHTTPClientTransport } = require('@modelcontextprotocol/client');
+const { createLegalVizHandler } = require('./mcp-http');
 const { registerTools } = require('./register-tools');
 
 const url = 'https://api.legalviz.eu/mcp';
@@ -35,6 +36,29 @@ test('the SDK can connect, ping and list all registered tools without Railway', 
   }
 });
 
+test('modern discovery and tool listing negotiate directly at the edge without legacy fallback', async () => {
+  const client = new Client({ name: 'worker-test', version: '2' }, { versionNegotiation: { mode: 'auto' } });
+  const calls = [];
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      calls.push(request.headers.get('mcp-method'));
+      return worker.fetch(request);
+    },
+  });
+  try {
+    await client.connect(transport);
+    assert.equal(client.getProtocolEra(), 'modern');
+    assert.equal(client.getServerVersion().websiteUrl, 'https://github.com/maastrichtlawtech/legalviz.eu');
+    const names = [];
+    registerTools({ registerTool: name => names.push(name) }, {});
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name), names);
+    assert.deepEqual(calls, ['server/discover', 'tools/list']);
+  } finally {
+    await client.close();
+  }
+});
+
 async function rpc(method, params) {
   const body = JSON.stringify({ jsonrpc: '2.0', id: 'a\nb', method, params });
   const res = await worker.fetch(new Request(url + '/?test', { method: 'POST', headers, body }));
@@ -45,7 +69,7 @@ async function rpc(method, params) {
   return message;
 }
 
-test('negotiates protocol versions and returns the SDK discovery error', async () => {
+test('negotiates legacy versions and preserves the legacy method-not-found response', async () => {
   const params = { capabilities: {}, clientInfo: { name: 'test', version: '1' } };
   const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/server');
   for (const version of ['2025-03-26', 'future']) {
@@ -58,16 +82,15 @@ test('negotiates protocol versions and returns the SDK discovery error', async (
   }
 });
 
-test('unsupported server/discover stays at the edge and matches the SDK version error', async () => {
-  const { WebStandardStreamableHTTPServerTransport } = require('@modelcontextprotocol/server');
-  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+test('a header-only discovery probe gets the SDK missing envelope error at the edge', async () => {
+  const handler = createLegalVizHandler({});
   const request = new Request(url, {
     method: 'POST',
     headers: { ...headers, 'mcp-method': 'server/discover', 'mcp-protocol-version': '2026-07-28' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'server/discover', params: {} }),
   });
   try {
-    const expected = await transport.handleRequest(request.clone());
+    const expected = await handler.fetch(request.clone());
     const actual = await worker.fetch(request);
     assert.equal(actual.headers.get('x-legalviz-mcp'), 'edge');
     assert.equal(actual.status, 400);
@@ -75,7 +98,39 @@ test('unsupported server/discover stays at the edge and matches the SDK version 
     assert.equal(actual.headers.get('content-type'), expected.headers.get('content-type'));
     assert.deepEqual(await actual.json(), await expected.json());
   } finally {
-    await transport.close();
+    await handler.close();
+  }
+});
+
+test('modern calls reach the SDK and mismatched discovery headers cannot select a cached result', async () => {
+  const { createWorker } = await import('../worker/handler.mjs');
+  const revision = '2026-07-28';
+  const forwarded = [];
+  const handler = createLegalVizHandler({ legalCacheStore: { searchLaws: () => [] } });
+  const edge = createWorker({ versions: [], modern: { revision } }, request => {
+    forwarded.push(request.headers.get('mcp-method'));
+    return handler.fetch(request);
+  });
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': revision,
+    'io.modelcontextprotocol/clientCapabilities': {},
+  };
+  const send = (method, params, extra) => edge.fetch(new Request(url, {
+    method: 'POST',
+    headers: { ...headers, 'mcp-method': method, 'mcp-protocol-version': revision, ...extra },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: { _meta: meta, ...params } }),
+  }));
+  try {
+    const result = await send('tools/call', { name: 'search_eu_law', arguments: { query: 'GDPR' } },
+      { 'mcp-name': 'search_eu_law' });
+    assert.equal((await result.json()).result.resultType, 'complete');
+    const mismatch = await send('tools/list', {}, { 'mcp-method': 'server/discover' });
+    assert.equal((await mismatch.json()).error.code, -32020);
+    const invalid = await send('server/discover', { _meta: { ...meta, 'io.modelcontextprotocol/clientCapabilities': null } });
+    assert.equal((await invalid.json()).error.code, -32602);
+    assert.deepEqual(forwarded, ['tools/call', 'server/discover', 'server/discover']);
+  } finally {
+    await handler.close();
   }
 });
 

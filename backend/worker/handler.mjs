@@ -1,5 +1,5 @@
 // Self-contained so the build can emit a single ES module for the dashboard.
-export function createWorker({ init, catalogue, versions }, origin = fetch) {
+export function createWorker({ init, catalogue, versions, modern }, origin = fetch) {
   const discovery = new Set([
     '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource',
     '/.well-known/openid-configuration',
@@ -73,9 +73,32 @@ export function createWorker({ init, catalogue, versions }, origin = fetch) {
     return value !== null && typeof value === 'object' && !Array.isArray(value)
   }
 
+  function validClient(client) {
+    return typeof client?.name === 'string' && typeof client.version === 'string'
+  }
+
   function validInit(params) {
-    return typeof params?.protocolVersion === 'string' && isObject(params.capabilities) &&
-      typeof params.clientInfo?.name === 'string' && typeof params.clientInfo.version === 'string'
+    return typeof params?.protocolVersion === 'string' && isObject(params.capabilities) && validClient(params.clientInfo)
+  }
+
+  function validEnvelope(meta, version) {
+    if (meta?.['io.modelcontextprotocol/protocolVersion'] !== version) return false
+    const client = meta['io.modelcontextprotocol/clientInfo']
+    return isObject(meta['io.modelcontextprotocol/clientCapabilities']) && (client === undefined || validClient(client))
+  }
+
+  // Only serve the two public, parameter-independent modern responses. Leave
+  // header mismatches, unfamiliar envelopes and tool calls to SDK validation.
+  function handleModern(request, { id, method, params }, version) {
+    if (method !== 'server/discover' && method !== 'tools/list') return origin(request)
+    if (version !== modern?.revision || request.headers.get('mcp-method') !== method) return origin(request)
+    const meta = params?._meta
+    if (method === 'server/discover' && meta === undefined) {
+      return reply(method, 400, JSON.stringify({ jsonrpc: '2.0', id, error: modern.missingMeta }), { 'Content-Type': 'application/json' })
+    }
+    if (!validEnvelope(meta, version) || params.cursor !== undefined) return origin(request)
+    const result = method === 'server/discover' ? modern.discover : modern.tools
+    return reply(method, 200, JSON.stringify({ jsonrpc: '2.0', id, result }), { 'Content-Type': 'application/json' })
   }
 
   function handleMessage(request, msg) {
@@ -83,19 +106,11 @@ export function createWorker({ init, catalogue, versions }, origin = fetch) {
     const { id, params } = msg
     if (params !== undefined && !isObject(params)) return origin(request)
     const version = request.headers.get('mcp-protocol-version')
-    if (msg.method !== 'initialize' && version !== null && !versions.includes(version)) {
-      // Clients probe newer protocols before falling back to initialize. Mirror
-      // the SDK's transport error without waking Railway for discovery.
-      if (msg.method !== 'server/discover') return origin(request)
-      const message = `Bad Request: Unsupported protocol version: ${version} (supported versions: ${versions.join(', ')})`
-      return reply('server/discover', 400, JSON.stringify({
-        jsonrpc: '2.0', error: { code: -32000, message }, id: null,
-      }), { 'Content-Type': 'application/json' })
-    }
-    if (msg.method === 'notifications/initialized' && id === undefined) return reply('initialized', 202)
+    const legacy = params?._meta?.['io.modelcontextprotocol/protocolVersion'] === undefined &&
+      (version === null || versions.includes(version))
+    if (legacy && msg.method === 'notifications/initialized' && id === undefined) return reply('initialized', 202)
     if (typeof id !== 'string' && !Number.isSafeInteger(id)) return origin(request)
-
-    return handleCall(request, msg)
+    return legacy ? handleCall(request, msg) : handleModern(request, msg, version)
   }
 
   function handleCall(request, msg) {

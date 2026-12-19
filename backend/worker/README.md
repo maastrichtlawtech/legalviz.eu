@@ -1,6 +1,6 @@
 # LegalViz MCP Worker
 
-The public URL stays `https://api.legalviz.eu/mcp`. The Worker answers pings, initialisation, the initialised notification, tool listing, preflight and known unsupported probes. Tool calls, batches, unfamiliar messages and unrelated paths go to the existing origin. No database, environment variables, analytics token or Railway deployment are required.
+The public URL stays `https://api.legalviz.eu/mcp`. The Worker serves MCP 2026-07-28 `server/discover` and `tools/list` as JSON. It also handles the legacy SSE handshake and catalogue, pings, the initialised notification, preflight and known unsupported probes. Tool calls, batches, unfamiliar messages and unrelated paths go to the existing origin. No database, environment variables, analytics token or Railway deployment are required.
 
 ## Automatic updates from GitHub Actions
 
@@ -12,7 +12,7 @@ After the first dashboard deployment, configure [repository Actions settings](ht
 | Repository variable | `CLOUDFLARE_WORKER_NAME` | Optional if the Worker is named `legalviz-mcp` |
 | Repository variable | `CLOUDFLARE_ACCOUNT_ID` | 32-character account ID. Set this last to enable deployment |
 
-The [Pages workflow](../../.github/workflows/pages.yml) reuses the tested backend dependencies on main. A separate job downloads the generated module and compares its SHA-256 hash with the active version's tag. The first run publishes a tagged version. Subsequent runs upload only changed bundles. The job preserves the compatibility date and flags and leaves DNS, routes and logging settings in Cloudflare. Use a dedicated Worker without bindings, assets or gradual rollouts. The workflow checks the live tool list without passing the Cloudflare token to the verification step.
+The [Pages workflow](../../.github/workflows/pages.yml) reuses the tested backend dependencies on main. A separate job downloads the generated module and compares its SHA-256 hash with the active version's tag. The first run publishes a tagged version. Subsequent runs upload only changed bundles. The job preserves the compatibility date and flags and leaves DNS, routes and logging settings in Cloudflare. Use a dedicated Worker without bindings, assets or gradual rollouts. The workflow checks live discovery and both tool lists without passing the Cloudflare token to the verification step.
 
 To run immediately, select **Actions → Deploy Vite to GitHub Pages → Run workflow → main**. This also runs the website deployment. A failed verification does not roll back a published version. Check DNS and the Worker route first. To pause automation, remove the account ID variable before rolling back via Cloudflare's deployment history. Otherwise the next successful main build can republish the current code.
 
@@ -36,6 +36,8 @@ Use the entire generated **backend/worker/dist/worker.mjs** file in Cloudflare. 
 5. Cloudflare proxying affects **all** API paths, even outside the Worker routes. Check origin rate limits and unique-user estimates. Railway may see Cloudflare addresses. Do not blindly increase `TRUSTED_PROXY_HOPS` or trust client-supplied forwarding headers while the origin is directly reachable. Edge replies bypass the Railway limiter. Use Cloudflare rate limiting if necessary.
 
 ## Verify and roll back
+
+Run `node backend/worker/verify.mjs` after building to compare live discovery and both catalogues with the local bundle. Roll out the backend before advertising a new protocol at the edge so the origin can execute its tool calls.
 
 ```sh
 curl -i https://api.legalviz.eu/mcp \

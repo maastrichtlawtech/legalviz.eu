@@ -83,7 +83,15 @@ export function createWorker({ init, catalogue, versions }, origin = fetch) {
     const { id, params } = msg
     if (params !== undefined && !isObject(params)) return origin(request)
     const version = request.headers.get('mcp-protocol-version')
-    if (msg.method !== 'initialize' && version !== null && !versions.includes(version)) return origin(request)
+    if (msg.method !== 'initialize' && version !== null && !versions.includes(version)) {
+      // Clients probe newer protocols before falling back to initialize. Mirror
+      // the SDK's transport error without waking Railway for discovery.
+      if (msg.method !== 'server/discover') return origin(request)
+      const message = `Bad Request: Unsupported protocol version: ${version} (supported versions: ${versions.join(', ')})`
+      return reply('server/discover', 400, JSON.stringify({
+        jsonrpc: '2.0', error: { code: -32000, message }, id: null,
+      }), { 'Content-Type': 'application/json' })
+    }
     if (msg.method === 'notifications/initialized' && id === undefined) return reply('initialized', 202)
     if (typeof id !== 'string' && !Number.isSafeInteger(id)) return origin(request)
 

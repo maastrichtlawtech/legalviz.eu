@@ -59,6 +59,27 @@ test('negotiates protocol versions and returns the SDK discovery error', async (
   }
 });
 
+test('unsupported server/discover stays at the edge and matches the SDK version error', async () => {
+  const { WebStandardStreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js');
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const request = new Request(url, {
+    method: 'POST',
+    headers: { ...headers, 'mcp-method': 'server/discover', 'mcp-protocol-version': '2026-07-28' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'server/discover', params: {} }),
+  });
+  try {
+    const expected = await transport.handleRequest(request.clone());
+    const actual = await worker.fetch(request);
+    assert.equal(actual.headers.get('x-legalviz-mcp'), 'edge');
+    assert.equal(actual.status, 400);
+    assert.equal(actual.status, expected.status);
+    assert.equal(actual.headers.get('content-type'), expected.headers.get('content-type'));
+    assert.deepEqual(await actual.json(), await expected.json());
+  } finally {
+    await transport.close();
+  }
+});
+
 test('preflight, stateless probes and known missing discovery documents stay local', async () => {
   const preflight = await worker.fetch(new Request(url, {
     method: 'OPTIONS', headers: { 'access-control-request-headers': 'mcp-protocol-version' },
@@ -79,6 +100,7 @@ test('preserves tool calls, batches, unsupported inputs, unrelated paths and str
   const ping = { jsonrpc: '2.0', id: 1, method: 'ping' };
   for (const [value, extra, path = '/mcp'] of [
     [tool], [[ping, tool]], ['{'], [{ ...ping, method: 'custom' }],
+    [tool, { 'mcp-method': 'server/discover', 'mcp-protocol-version': '2026-07-28' }],
     [ping, { accept: 'application/json' }], [ping, { 'mcp-protocol-version': 'unknown' }],
     [{ ...ping, params: { pad: 'x'.repeat(102401) } }],
     [ping, {}, '/mcp-other'], [ping, {}, '/.well-known/security.txt'], [ping, {}, '/api/search'],

@@ -289,6 +289,8 @@ act in scope. Unscoped GET omits those maps to keep global responses bounded.
 
 ## MCP server
 
+The same URL serves MCP 2026-07-28 discovery and the earlier `initialize` handshake using the TypeScript SDK v2. Modern requests carry the protocol version and client capabilities in `params._meta` alongside the HTTP headers. Legacy clients can keep their existing configuration.
+
 The backend also exposes its EU-law data as a [Model Context Protocol](https://modelcontextprotocol.io) server at **`POST /mcp`** (stateless Streamable HTTP). This lets people query EU law from inside AI assistants (Claude, ChatGPT, Cursor, …) without any coding — they add one URL as a connector. It reuses the same services, caches, and rate limiting as the REST API; no separate process or deployment.
 
 **Tools** (structured primary-law data only — no AI summaries):

@@ -1,7 +1,6 @@
 const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
-const { StreamableHTTPClientTransport } = require('@modelcontextprotocol/sdk/client/streamableHttp.js');
+const { Client, StreamableHTTPClientTransport } = require('@modelcontextprotocol/client');
 const { registerTools } = require('./register-tools');
 
 const url = 'https://api.legalviz.eu/mcp';
@@ -48,7 +47,7 @@ async function rpc(method, params) {
 
 test('negotiates protocol versions and returns the SDK discovery error', async () => {
   const params = { capabilities: {}, clientInfo: { name: 'test', version: '1' } };
-  const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/sdk/types.js');
+  const { LATEST_PROTOCOL_VERSION } = require('@modelcontextprotocol/server');
   for (const version of ['2025-03-26', 'future']) {
     const { result } = await rpc('initialize', { ...params, protocolVersion: version });
     assert.equal(result.serverInfo.websiteUrl, 'https://github.com/maastrichtlawtech/legalviz.eu');
@@ -60,7 +59,7 @@ test('negotiates protocol versions and returns the SDK discovery error', async (
 });
 
 test('unsupported server/discover stays at the edge and matches the SDK version error', async () => {
-  const { WebStandardStreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js');
+  const { WebStandardStreamableHTTPServerTransport } = require('@modelcontextprotocol/server');
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   const request = new Request(url, {
     method: 'POST',

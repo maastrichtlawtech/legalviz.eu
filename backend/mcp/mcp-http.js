@@ -1,5 +1,5 @@
-const { McpServer } = require('@modelcontextprotocol/sdk/server/mcp.js');
-const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js');
+const { createMcpHandler, McpServer } = require('@modelcontextprotocol/server');
+const { toNodeHandler } = require('@modelcontextprotocol/node');
 
 const { registerTools } = require('./register-tools');
 
@@ -79,6 +79,16 @@ function methodNotAllowed(req, res) {
   });
 }
 
+// Use the same stateless SDK entry point for production and Worker snapshots.
+// The SDK selects the per-request protocol or the legacy initialize handshake.
+function createLegalVizHandler(deps) {
+  return createMcpHandler(() => {
+    const server = new McpServer(SERVER_INFO);
+    registerTools(server, deps);
+    return server;
+  }, { legacy: 'stateless' });
+}
+
 /**
  * Mount a stateless Streamable HTTP MCP endpoint at POST /mcp.
  *
@@ -91,33 +101,16 @@ function methodNotAllowed(req, res) {
 function registerMcpEndpoint(app, deps) {
   const { rateLimitMiddleware } = deps;
 
-  app.post('/mcp', rateLimitMiddleware, async (req, res) => {
-    let transport;
-    let server;
-    // Read the body before handleRequest: the transport consumes it, and a
-    // rejected request (e.g. 406 on a missing Accept header) never reaches a tool.
+  const handle = toNodeHandler(createLegalVizHandler(deps), {
+    onerror: (err) => console.error('[MCP] request failed:', err.message),
+  });
+  app.post('/mcp', rateLimitMiddleware, async (req, res, next) => {
     logOnFinish(req, res, describeBody(req.body));
     try {
-      server = new McpServer(SERVER_INFO);
-      registerTools(server, deps);
-      transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-
-      res.on('close', () => {
-        try { transport?.close(); } catch { /* noop */ }
-        try { server?.close(); } catch { /* noop */ }
-      });
-
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
-    } catch (err) {
-      console.error('[MCP] request failed:', err?.message);
-      if (!res.headersSent) {
-        res.status(500).json({
-          jsonrpc: '2.0',
-          error: { code: -32603, message: 'Internal server error' },
-          id: null,
-        });
-      }
+      // express.json() has already consumed the incoming stream.
+      await handle(req, res, req.body);
+    } catch (error) {
+      next(error);
     }
   });
 
@@ -126,4 +119,4 @@ function registerMcpEndpoint(app, deps) {
   app.delete('/mcp', rateLimitMiddleware, methodNotAllowed);
 }
 
-module.exports = { registerMcpEndpoint, describeBody, SERVER_INFO };
+module.exports = { registerMcpEndpoint, describeBody, SERVER_INFO, createLegalVizHandler };

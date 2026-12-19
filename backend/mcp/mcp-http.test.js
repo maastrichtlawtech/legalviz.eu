@@ -65,3 +65,36 @@ test('describeBody survives a malformed or absent body', () => {
   assert.equal(describeBody({ jsonrpc: '2.0', id: 7, result: {} }), 'response');
   assert.equal(describeBody({ jsonrpc: '2.0' }), 'malformed');
 });
+
+test('Express serves legacy and modern clients on one stateless endpoint', async (t) => {
+  const express = require('express');
+  const { once } = require('node:events');
+  const { Client, StreamableHTTPClientTransport } = require('@modelcontextprotocol/client');
+  const { registerMcpEndpoint } = require('./mcp-http');
+  const app = express();
+  const calls = [];
+  app.use(express.json());
+  registerMcpEndpoint(app, {
+    rateLimitMiddleware: (_req, _res, next) => next(),
+    legalCacheStore: { searchLaws: query => [{ celex: '32016R0679', title: query }] },
+    analytics: { recordMcpTool: name => calls.push(name) },
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const url = new URL(`http://127.0.0.1:${server.address().port}/mcp`);
+  for (const mode of ['legacy', { pin: '2026-07-28' }]) {
+    const client = new Client({ name: 'integration', version: '1' }, { versionNegotiation: { mode } });
+    try {
+      await client.connect(new StreamableHTTPClientTransport(url));
+      assert.equal(client.getProtocolEra(), mode === 'legacy' ? 'legacy' : 'modern');
+      const { tools } = await client.listTools();
+      assert.ok(tools.some(tool => tool.name === 'search_eu_law'));
+      const result = await client.callTool({ name: 'search_eu_law', arguments: { query: 'GDPR' } });
+      assert.equal(JSON.parse(result.content[0].text).results[0].celex, '32016R0679');
+    } finally {
+      await client.close();
+    }
+  }
+  assert.deepEqual(calls, ['search_eu_law', 'search_eu_law']);
+});

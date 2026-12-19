@@ -2,9 +2,7 @@
 // Only the handler and the JSON results go into the dashboard bundle.
 import { mkdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
-import { LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js'
+import { McpServer, WebStandardStreamableHTTPServerTransport, LATEST_PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/server'
 import { registerTools } from '../mcp/register-tools.js'
 import { SERVER_INFO } from '../mcp/mcp-http.js'
 import { createWorker } from './handler.mjs'

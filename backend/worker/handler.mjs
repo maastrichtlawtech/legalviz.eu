@@ -1,5 +1,5 @@
 // Self-contained so the build can emit a single ES module for the dashboard.
-export function createWorker({ init, catalogue, versions, modern }, origin = fetch) {
+export function createWorker({ homepage, init, catalogue, versions, modern }, origin = fetch) {
   const discovery = new Set([
     '/.well-known/mcp/server-card/mcp',
     '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource',
@@ -53,9 +53,19 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
     })
   }
 
+  function apiRoot(request) {
+    if (request.method === 'OPTIONS') return preflight(request.headers, 'rest-preflight')
+    if (!['GET', 'HEAD'].includes(request.method)) return origin(request)
+    return reply('homepage', 200, request.method === 'HEAD' ? null : JSON.stringify(homepage), {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Access-Control-Expose-Headers': 'X-Law-Source',
+    })
+  }
+
   return { async fetch(request) {
     const { hostname, pathname } = new URL(request.url)
     const { method, headers } = request
+    if (hostname === 'api.legalviz.eu' && pathname === '/') return apiRoot(request)
     if (hostname === 'api.legalviz.eu' && pathname === '/robots.txt' && ['GET', 'HEAD'].includes(method)) {
       return reply('robots', 200, method === 'HEAD' ? null : 'User-agent: *\nDisallow: /\n', {
         'Content-Type': 'text/plain; charset=utf-8',
@@ -128,13 +138,16 @@ export function createWorker({ init, catalogue, versions, modern }, origin = fet
 
   // Leave header mismatches, unfamiliar envelopes and tool calls to the SDK.
   function handleModern(request, { id, method, params }, version) {
-    if (!['server/discover', 'tools/list', 'subscriptions/listen'].includes(method)) return origin(request)
+    if (!['server/discover', 'tools/list', 'subscriptions/listen', 'ping'].includes(method)) return origin(request)
     if (version !== modern?.revision || request.headers.get('mcp-method') !== method) return origin(request)
     const meta = params?._meta
-    if (method === 'server/discover' && meta === undefined) {
+    if ((method === 'server/discover' || method === 'ping') && meta === undefined) {
       return reply(method, 400, JSON.stringify({ jsonrpc: '2.0', id, error: modern.missingMeta }), { 'Content-Type': 'application/json' })
     }
     if (!validEnvelope(meta, version) || params.cursor !== undefined) return origin(request)
+    if (method === 'ping') {
+      return reply(method, 404, JSON.stringify({ jsonrpc: '2.0', id, error: modern.pingError }), { 'Content-Type': 'application/json' })
+    }
     if (method === 'subscriptions/listen') return finishSubscription(id, params.notifications)
     const result = method === 'server/discover' ? modern.discover : modern.tools
     return reply(method, 200, JSON.stringify({ jsonrpc: '2.0', id, result }), { 'Content-Type': 'application/json' })

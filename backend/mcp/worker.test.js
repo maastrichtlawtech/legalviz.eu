@@ -20,6 +20,47 @@ before(async () => {
   }
 });
 
+test('the API homepage serves shared documentation without intercepting other hosts or paths', async () => {
+  const root = new URL('/', url);
+  const response = await worker.fetch(new Request(root));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('x-legalviz-mcp'), 'edge');
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(response.headers.get('access-control-allow-origin'), '*');
+  assert.deepEqual(await response.json(), require('../routes/api-homepage.json'));
+  const head = await worker.fetch(new Request(root, { method: 'HEAD' }));
+  assert.equal(head.status, 200);
+  assert.equal(head.body, null);
+  assert.equal((await worker.fetch(new Request(root, { method: 'OPTIONS' }))).status, 204);
+  const { createWorker } = await import('../worker/handler.mjs');
+  const proxy = createWorker({}, request => request);
+  for (const request of [new Request('https://legalviz.eu/'), new Request(new URL('/health', url)),
+    new Request(root, { method: 'POST' })]) assert.equal(await proxy.fetch(request), request);
+});
+
+test('modern ping returns the SDK response at the edge, including the original request ID', async () => {
+  const handler = createLegalVizHandler({});
+  const version = '2026-07-28';
+  const _meta = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientCapabilities': {} };
+  try {
+    for (const [id, params] of [[0, { _meta }], ['probe\n1', { _meta }], [2, undefined]]) {
+      const request = new Request(url, {
+        method: 'POST',
+        headers: { ...headers, 'mcp-method': 'ping', 'mcp-protocol-version': version },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'ping', params }),
+      });
+      const expected = await handler.fetch(request.clone());
+      const actual = await worker.fetch(request);
+      assert.equal(actual.headers.get('x-legalviz-mcp'), 'edge');
+      assert.equal(actual.status, expected.status);
+      assert.equal(actual.headers.get('content-type'), expected.headers.get('content-type'));
+      assert.deepEqual(await actual.json(), await expected.json());
+    }
+  } finally {
+    await handler.close();
+  }
+});
+
 test('only the API robots file disallows crawling and never contacts Railway', async () => {
   const robots = 'https://api.legalviz.eu/robots.txt';
   for (const method of ['GET', 'HEAD']) {

@@ -4,6 +4,8 @@ The public URL stays `https://api.legalviz.eu/mcp`. The Worker serves MCP 2026-0
 
 The tool catalogue is static. Both protocols advertise `tools.listChanged: false`. For clients that still send `subscriptions/listen`, the Worker acknowledges an empty set of notifications and immediately completes the stream. If the server gains live notifications, update the Worker before advertising them.
 
+Legacy pings receive an empty success result. For MCP 2026-07-28 the Worker returns the SDK's HTTP 404 with JSON-RPC error `-32601` for `ping`. The build takes this response from the SDK and the API homepage from [the shared JSON document](../routes/api-homepage.json).
+
 ## Automatic updates from GitHub Actions
 
 After the first dashboard deployment, configure [repository Actions settings](https://github.com/maastrichtlawtech/legalviz.eu/settings/secrets/actions). Use a dedicated Cloudflare API token scoped to the existing Worker where possible, with permission to read and deploy Worker versions (Workers Scripts Edit for the relevant account). No DNS or route permissions are needed.
@@ -37,7 +39,8 @@ Use the entire generated **backend/worker/dist/worker.mjs** file in Cloudflare. 
 4. Under **Settings → Domains & Routes → Add → Route**, select `legalviz.eu` and add `api.legalviz.eu/mcp*`. Choose fail open if offered so quota exhaustion falls back to Railway. Add `api.legalviz.eu/.well-known/*` to handle OAuth, OpenID and Mistral's `/.well-known/mcp/server-card/mcp` probes. Only the exact missing discovery paths listed in the handler receive local 404s. The wildcard includes query strings.
 5. Add the exact route `api.legalviz.eu/robots.txt` to the same Worker. It serves `Disallow: /` for all crawlers on the API hostname. The main website keeps its own crawl policy and sitemap. This is voluntary guidance for crawlers and leaves API and MCP access open.
 6. Add `api.legalviz.eu/api/*` to the same Worker before running deployment verification. Only `OPTIONS` requests receive a local 204. All other REST requests pass straight through to Railway without caching. Keep the preflight headers in sync with `cors()` in `backend/server.js`. Remove this route to roll back REST handling alone.
-7. Cloudflare proxying affects **all** API paths, even outside the Worker routes. Check origin rate limits and unique-user estimates. Railway may see Cloudflare addresses. Do not blindly increase `TRUSTED_PROXY_HOPS` or trust client-supplied forwarding headers while the origin is directly reachable. Edge replies bypass the Railway limiter. Use Cloudflare rate limiting if necessary.
+7. Add the exact route `api.legalviz.eu/` for the API documentation. The Worker serves GET, HEAD and OPTIONS there. The main website and `/health` remain outside this route.
+8. Cloudflare proxying affects **all** API paths, even outside the Worker routes. Check origin rate limits and unique-user estimates. Railway may see Cloudflare addresses. Do not blindly increase `TRUSTED_PROXY_HOPS` or trust client-supplied forwarding headers while the origin is directly reachable. Edge replies bypass the Railway limiter. Use Cloudflare rate limiting if necessary.
 
 ## Verify and roll back
 

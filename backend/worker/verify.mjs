@@ -22,13 +22,21 @@ async function request(send, method, modern) {
   const response = await send(new Request('https://api.legalviz.eu/mcp', {
     method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
   }))
-  if (!response.ok || response.headers.get('x-legalviz-mcp') !== 'edge') throw new Error(`Missing edge response for ${method}`)
+  if (response.headers.get('x-legalviz-mcp') !== 'edge') throw new Error(`Missing edge response for ${method}`)
+  if (modern && method === 'ping') return modernPingError(response, body.id)
+  if (!response.ok) throw new Error(`Unexpected HTTP ${response.status} for ${method}`)
   const text = await response.text()
   if (method === 'subscriptions/listen') return subscriptionFrames(text, body.id)
   const data = modern ? text : text.split('\n').find(line => line.startsWith('data: '))?.slice(6)
   const { result, id } = JSON.parse(data)
   if (id !== body.id || !result) throw new Error(`Invalid response for ${method}`)
   return result
+}
+
+async function modernPingError(response, requestId) {
+  const { error, id } = await response.json()
+  if (response.status !== 404 || id !== requestId || error?.code !== -32601) throw new Error('Unexpected modern ping response')
+  return error
 }
 
 function subscriptionFrames(text, id) {
@@ -60,7 +68,16 @@ async function verifyPreflight(send) {
   }
 }
 
+async function apiHomepage(send) {
+  const root = await send(new Request('https://api.legalviz.eu/', { signal: AbortSignal.timeout(10000) }))
+  if (root.status !== 200 || root.headers.get('x-legalviz-mcp') !== 'edge') throw new Error('Missing API homepage at the edge')
+  return root.json()
+}
+
 async function metadata(send) {
+  const homepage = await apiHomepage(send)
+  const ping = await request(send, 'ping', true)
+  await request(send, 'ping', false)
   const discovery = await request(send, 'server/discover', true)
   const init = await request(send, 'initialize', false)
   if (discovery.capabilities?.tools?.listChanged !== false || init.capabilities?.tools?.listChanged !== false) {
@@ -79,14 +96,14 @@ async function metadata(send) {
   if (!discovery.supportedVersions?.includes(revision) || !modern.tools?.length || !legacy.tools?.length) {
     throw new Error('Missing discovery revision or tool catalogue')
   }
-  return { discovery, init, subscription, modern, legacy }
+  return { homepage, ping, discovery, init, subscription, modern, legacy }
 }
 
 const expected = await metadata(request => worker.fetch(request))
 for (let attempt = 1; attempt <= 8; attempt++) {
   try {
     if (!isDeepStrictEqual(await metadata(fetch), expected)) throw new Error('Live MCP metadata differs from build')
-    console.log(`Verified ${expected.modern.tools.length} tools, both protocols, subscription completion and REST preflight at the edge`)
+    console.log(`Verified API homepage, ${expected.modern.tools.length} tools, both ping formats, subscription completion and REST preflight at the edge`)
     break
   } catch (error) {
     if (attempt === 8) throw error

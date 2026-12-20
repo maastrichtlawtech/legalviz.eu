@@ -25,6 +25,11 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      # Generate after Vite so Workbox cannot precache an old release date.
+      - name: Publish the dataset metadata pinned by the backend
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/dataset-meta.mjs
       - uses: actions/upload-pages-artifact@v4
         with: { path: './dist' }
       - name: Build the tested MCP Worker

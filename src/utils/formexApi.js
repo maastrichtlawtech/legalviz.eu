@@ -931,15 +931,10 @@ export async function resolveEurlexUrl(sourceUrl, lang = "EN") {
   return res.json();
 }
 
-/**
- * Fetches the build timestamps the offline pipeline stamps onto each dataset
- * ("when was our dataset last updated"). Not cached — it's a single cheap
- * lookup, and staleness would defeat the point. Callers should fetch lazily
- * and tolerate failure silently (see Landing.jsx): this is a nice-to-have
- * footnote, never something that should block or error the UI.
- */
+// Pages publishes this file alongside the app. A missing footnote must never
+// wake the API, even when the static file is unavailable.
 export async function fetchDatasetMeta() {
-  const res = await apiFetch(`${API_BASE}/api/meta`);
+  const res = await fetch(`${import.meta.env.BASE_URL}dataset-meta.json`, { cache: "no-cache" });
   if (!res.ok) {
     await readApiError(res, `Dataset metadata fetch failed (${res.status})`);
   }

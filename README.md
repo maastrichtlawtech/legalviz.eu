@@ -65,6 +65,25 @@ npm run dev                    # frontend on http://localhost:5173 + API on http
 
 To run only the frontend (no backend install needed), use `npm run dev:web`.
 
+### Dataset freshness and deployments
+
+The [Pages workflow](.github/workflows/pages.yml) publishes [dataset-meta.json](https://legalviz.eu/dataset-meta.json) after the frontend build. Merging a release pin into `backend/Dockerfile` automatically selects the new GitHub release manifests. The footer links to the data release and displays the SQLite build date. The search, citation and full-text source timestamps can be older. For live service status, including full-text availability, use [the API metadata endpoint](https://api.legalviz.eu/api/meta).
+
+To reproduce the file locally, run `node .github/scripts/dataset-meta.mjs` from the repository root after building, with GitHub CLI authenticated. A missing or invalid required manifest stops publication. The footer stays hidden when the file is absent.
+
+Railway's production **Watch Paths** are relative to the repository root, even though its build directory is `/backend`. Keep the following patterns in order. The directory exception allows nested test and fixture exclusions to take effect.
+
+```gitignore
+/backend/**
+!/backend/**/
+!/backend/worker/**
+!/backend/**/*.test.js
+!/backend/**/*.md
+!/backend/**/__fixtures__/**
+```
+
+Frontend and Worker changes still run the Pages workflow. Backend code, dependency changes and Dockerfile release pins trigger Railway builds.
+
 ### Project Structure
 
 ```

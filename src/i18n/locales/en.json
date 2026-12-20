@@ -202,7 +202,7 @@
     "sourceCode": "Source code and support on GitHub",
     "builtBy": "Built by Konrad Kollnig at the Law & Tech Lab, Maastricht University.",
     "projectNote": "LegalViz.EU is a non-commercial academic research project based within Maastricht University's Faculty of Law.",
-    "datasetUpdated": "Dataset last updated: {date}",
+    "datasetBuilt": "Dataset built on {date}",
     "addLawDialogEyebrow": "Add a law",
     "addLawCta": "Add another law to your library",
     "addLawShort": "Add another law",

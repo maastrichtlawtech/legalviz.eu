@@ -46,12 +46,14 @@ export function Landing({ forcedLocale = null }) {
   // Best-effort footer note: fetched lazily after mount, never blocks
   // rendering, and stays hidden on failure or when no build date is
   // available — no error UI for what's just a nice-to-have footnote.
-  const [datasetGeneratedAt, setDatasetGeneratedAt] = useState(null);
+  const [dataset, setDataset] = useState(null);
   useEffect(() => {
     let cancelled = false;
     fetchDatasetMeta()
       .then((meta) => {
-        if (!cancelled) setDatasetGeneratedAt(meta?.data?.generatedAt || null);
+        if (!cancelled && meta?.data?.tag && Number.isFinite(Date.parse(meta.data.builtAt))) {
+          setDataset(meta.data);
+        }
       })
       .catch(() => {});
     return () => {
@@ -151,10 +153,13 @@ export function Landing({ forcedLocale = null }) {
             <Github className="h-4 w-4" />
             <span>{t("landing.sourceCode")}</span>
           </a>
-          {datasetGeneratedAt && (
-            <p className="text-gray-400 dark:text-gray-600">
-              {t("landing.datasetUpdated", { date: formatMetaDate(datasetGeneratedAt, activeLocale) })}
-            </p>
+          {dataset && (
+            <a
+              href={`https://github.com/maastrichtlawtech/legalviz.eu/releases/tag/${encodeURIComponent(dataset.tag)}`}
+              className="text-gray-500 hover:underline dark:text-gray-400"
+            >
+              {t("landing.datasetBuilt", { date: formatMetaDate(dataset.builtAt, activeLocale) })}
+            </a>
           )}
         </Motion.div>
       </div>

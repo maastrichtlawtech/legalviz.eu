@@ -1,5 +1,4 @@
 const { z } = require('zod');
-const { JSDOM } = require('jsdom');
 
 const { ClientError, requireCitationGraph, validateLang } = require('../shared/api-utils');
 const { validateCelex, parseReferenceText } = require('../shared/reference-utils');
@@ -25,6 +24,7 @@ const BLOCK_TAGS = new Set([
  */
 function htmlToText(html) {
   if (!html || typeof html !== 'string') return '';
+  const { JSDOM } = require('jsdom');
   const dom = new JSDOM(`<!DOCTYPE html><body>${html}</body>`);
   const { document, Node } = dom.window;
   let out = '';

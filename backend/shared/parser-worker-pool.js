@@ -87,6 +87,7 @@ function createParserPool(options = {}) {
 
   const pool = createWorkerPool({
     poolSize,
+    startOnDemand: true,
     queueLimit: options.queueLimit === undefined ? DEFAULT_QUEUE_LIMIT : options.queueLimit,
     taskDeadlineMs: options.taskDeadlineMs === undefined ? DEFAULT_TASK_DEADLINE_MS : options.taskDeadlineMs,
     recycleAfter,

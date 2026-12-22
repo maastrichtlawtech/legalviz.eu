@@ -93,10 +93,24 @@ function buildCanonicalEliFromReference(reference) {
   return `http://data.europa.eu/eli/${segment}/${year}/${number}/oj`;
 }
 
+// Almost every lookup has one record. Only allocate a bucket on collision.
+// Preserve insertion order (including duplicate rows) for alias ranking.
+function addLookup(index, key, record) {
+  const match = index.get(key);
+  if (!match) index.set(key, record);
+  else if (Array.isArray(match)) match.push(record);
+  else index.set(key, [match, record]);
+}
+
 function getDeterministicMatch(index, key) {
-  if (!key) return null;
-  const matches = index.get(key) || [];
-  return matches.length === 1 ? matches[0] : null;
+  const match = key && index.get(key);
+  return match && !Array.isArray(match) ? match : null;
+}
+
+function aliasMatches(index, key) {
+  const match = index.get(key);
+  if (!match) return [];
+  return Array.isArray(match) ? match : [match];
 }
 
 const IN_FORCE_BOOST = 1.08;
@@ -851,14 +865,12 @@ class JsonLegalCacheStore {
     for (const record of records) {
       const celexKey = normalizeCelexLookupKey(record.celex);
       if (celexKey) {
-        this.byCelex.set(celexKey, [record]);
+        this.byCelex.set(celexKey, record);
       }
 
       const eliKey = normalizeEliLookupKey(record.eli);
       if (eliKey) {
-        const matches = this.byEli.get(eliKey) || [];
-        matches.push(record);
-        this.byEli.set(eliKey, matches);
+        addLookup(this.byEli, eliKey, record);
       }
 
       const referenceKey = normalizeOfficialReferenceLookupKey({
@@ -867,15 +879,11 @@ class JsonLegalCacheStore {
         number: record.celexNumber,
       });
       if (referenceKey) {
-        const matches = this.byOfficialReference.get(referenceKey) || [];
-        matches.push(record);
-        this.byOfficialReference.set(referenceKey, matches);
+        addLookup(this.byOfficialReference, referenceKey, record);
       }
 
       for (const alias of record.aliases || []) {
-        const matches = this.byAlias.get(alias) || [];
-        matches.push(record);
-        this.byAlias.set(alias, matches);
+        addLookup(this.byAlias, alias, record);
       }
     }
 
@@ -1394,7 +1402,7 @@ class JsonLegalCacheStore {
 
     for (const key of [parsed.normalized, parsed.compact]) {
       if (!key) continue;
-      for (const record of this.byAlias.get(key) || []) {
+      for (const record of aliasMatches(this.byAlias, key)) {
         addMatch(record);
       }
     }
@@ -1405,7 +1413,7 @@ class JsonLegalCacheStore {
     // produced by broad title OR searches.
     if (!requestsHistoricalLaw(parsed)) {
       for (const key of containedAliasKeys(parsed.normalized)) {
-        for (const record of this.byAlias.get(key) || []) addMatch(record);
+        for (const record of aliasMatches(this.byAlias, key)) addMatch(record);
       }
     }
 
@@ -1609,14 +1617,14 @@ class JsonLegalCacheStore {
   // are dropped here so the index resolves exactly as getDeterministicMatch does.
   exportReferenceIndex() {
     const officialRef = {};
-    for (const [key, matches] of this.byOfficialReference) {
-      if (matches.length === 1 && matches[0]?.celex) {
-        officialRef[key] = String(matches[0].celex).toUpperCase();
+    for (const [key, record] of this.byOfficialReference) {
+      if (!Array.isArray(record) && record.celex) {
+        officialRef[key] = String(record.celex).toUpperCase();
       }
     }
     const celexTitle = {};
-    for (const [key, matches] of this.byCelex) {
-      if (matches.length === 1) celexTitle[key] = matches[0]?.title ?? null;
+    for (const [key, record] of this.byCelex) {
+      celexTitle[key] = record.title ?? null;
     }
     return { officialRef, celexTitle };
   }

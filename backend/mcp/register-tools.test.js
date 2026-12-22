@@ -571,6 +571,19 @@ test('non-ClientError failures are sanitised before reaching the client', async 
   }
 });
 
+test('loading API routes and worker factories leaves jsdom unloaded until HTML conversion', () => {
+  require('node:child_process').execFileSync(process.execPath, ['-e', `
+    const assert = require('node:assert/strict');
+    require('../routes/api-routes');
+    require('../shared/parser-worker-pool');
+    const { htmlToText } = require('./register-tools');
+    const id = require.resolve('jsdom');
+    assert.equal(require.cache[id], undefined);
+    assert.equal(htmlToText('<p>Law</p>'), 'Law');
+    assert.ok(require.cache[id]);
+  `], { cwd: __dirname });
+});
+
 test('htmlToText strips markup and keeps block breaks', () => {
   assert.equal(htmlToText('<p>One.</p><p>Two.</p>'), 'One.\n\nTwo.');
   assert.equal(htmlToText('A<br>B'), 'A\nB');

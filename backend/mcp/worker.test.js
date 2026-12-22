@@ -276,6 +276,25 @@ test('preflight, stateless probes and known missing discovery documents stay loc
   }
 });
 
+test('missing API documents stay at the edge without shadowing the website or adjacent paths', async () => {
+  const { createWorker } = await import('../worker/handler.mjs');
+  const proxy = createWorker({}, request => request);
+  for (const path of ['/openapi.json', '/swagger.json', '/manifest.json']) {
+    const target = new URL(path, url);
+    for (const method of ['GET', 'HEAD', 'OPTIONS']) {
+      const response = await worker.fetch(new Request(target + '?v=1', { method }));
+      assert.equal(response.status, method === 'OPTIONS' ? 204 : 404);
+      assert.equal(response.headers.get('x-legalviz-mcp'), 'edge');
+      assert.equal(response.body, null);
+    }
+    for (const request of [
+      new Request(new URL(path, 'https://legalviz.eu/')),
+      new Request(target + '.bak'),
+      new Request(target, { method: 'POST' }),
+    ]) assert.equal(await proxy.fetch(request), request);
+  }
+});
+
 test('Mistral server-card probes get the origin 404 at the edge without claiming other discovery paths', async () => {
   const card = new URL('/.well-known/mcp/server-card/mcp', url);
   for (const method of ['GET', 'HEAD']) {

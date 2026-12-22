@@ -74,6 +74,17 @@ async function apiHomepage(send) {
   return root.json()
 }
 
+async function verifyDiscoveryPaths(send) {
+  for (const path of ['/.well-known/mcp/server-card/mcp', '/openapi.json', '/swagger.json', '/manifest.json']) {
+    const response = await send(new Request(new URL(path, 'https://api.legalviz.eu'), {
+      signal: AbortSignal.timeout(10000),
+    }))
+    if (response.status !== 404 || response.headers.get('x-legalviz-mcp') !== 'edge') {
+      throw new Error(`Expected the missing ${path} to be handled at the edge`)
+    }
+  }
+}
+
 async function metadata(send) {
   const homepage = await apiHomepage(send)
   const ping = await request(send, 'ping', true)
@@ -87,12 +98,7 @@ async function metadata(send) {
   const modern = await request(send, 'tools/list', true)
   const legacy = await request(send, 'tools/list', false)
   await verifyPreflight(send)
-  const card = await send(new Request('https://api.legalviz.eu/.well-known/mcp/server-card/mcp', {
-    signal: AbortSignal.timeout(10000),
-  }))
-  if (card.status !== 404 || card.headers.get('x-legalviz-mcp') !== 'edge') {
-    throw new Error('Expected the missing MCP server card to be handled at the edge')
-  }
+  await verifyDiscoveryPaths(send)
   if (!discovery.supportedVersions?.includes(revision) || !modern.tools?.length || !legacy.tools?.length) {
     throw new Error('Missing discovery revision or tool catalogue')
   }

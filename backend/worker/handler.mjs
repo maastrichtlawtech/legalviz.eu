@@ -1,6 +1,7 @@
 // Self-contained so the build can emit a single ES module for the dashboard.
 export function createWorker({ homepage, init, catalogue, versions, modern }, origin = fetch) {
   const discovery = new Set([
+    '/openapi.json', '/swagger.json', '/manifest.json',
     '/.well-known/mcp/server-card/mcp',
     '/.well-known/oauth-authorization-server', '/.well-known/oauth-protected-resource',
     '/.well-known/openid-configuration',
@@ -71,7 +72,10 @@ export function createWorker({ homepage, init, catalogue, versions, modern }, or
         'Content-Type': 'text/plain; charset=utf-8',
       })
     }
-    if (discovery.has(pathname) && ['GET', 'HEAD'].includes(method)) return reply('discovery', 404)
+    if (hostname === 'api.legalviz.eu' && discovery.has(pathname)) {
+      if (method === 'OPTIONS') return preflight(headers, 'rest-preflight')
+      if (method === 'GET' || method === 'HEAD') return reply('discovery', 404)
+    }
     if (hostname === 'api.legalviz.eu' && pathname.startsWith('/api/')) {
       return method === 'OPTIONS' ? preflight(headers, 'rest-preflight') : origin(request)
     }

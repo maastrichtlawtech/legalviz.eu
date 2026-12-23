@@ -882,8 +882,9 @@ test("compact indexes preserve ordered alias collisions and omit ambiguous expor
     celexYear: "2020", celexNumber: i === 1 ? "124" : "123", aliases: ["widgets", title],
   }));
   store.indexRecords(records, { persisted: { title: {}, eurovoc: {} } });
-  assert.deepEqual(store.byAlias.get("widgets"), records);
-  assert.equal(store.byAlias.get("first"), records[0]);
+  assert.deepEqual(store.recordsByAlias("widgets"), records);
+  assert.deepEqual(store.recordsByAlias("widgets", 2), records.slice(0, 2));
+  assert.deepEqual(store.recordsByAlias("first"), [records[0]]);
   assert.equal(store.getByCelex("32020R0123"), records[2]);
   assert.deepEqual(store.exportReferenceIndex(), {
     officialRef: { "regulation|2020|124": "32020R0124" },
@@ -903,7 +904,7 @@ test("structural aliases resolve through the CELEX map instead of being stored",
   });
 
   for (const key of ["32020r0123", "regulation 32020r0123", "regulation32020r0123"]) {
-    assert.equal(store.byAlias.has(key), false, key);
+    assert.deepEqual(store.searchRecords.byAlias(key), [], key);
     assert.deepEqual(store.recordsByAlias(key), [regulation], key);
   }
   assert.deepEqual(store.recordsByAlias("directive 32020r0123"), []);
@@ -911,8 +912,6 @@ test("structural aliases resolve through the CELEX map instead of being stored",
   assert.equal(store.recordsByAlias("regulation").length, 2, "the act-type alias keeps its bucket");
   assert.deepEqual(store.recordsByAlias("decision 32001d0001 01"), [punctuated]);
   assert.equal(determineMatchReason(regulation, parseStructuredQuery("regulation 32020R0123")), "alias_exact");
-  assert.equal(regulation.eurovoc, punctuated.eurovoc, "equal topic lists share one array");
-  assert.deepEqual(regulation.eurovoc, ["privacy", "data"]);
 });
 
 test("JSON and SQLite both preserve ambiguous lookups", () => {

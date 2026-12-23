@@ -9,8 +9,14 @@ const {
   enrichSearchRecord,
   parseStructuralAlias,
   parseStructuredQuery,
-  structuralAliases,
 } = require("./search-ranking");
+const {
+  MemorySearchRecords,
+  PersistedSearchRecords,
+  normalizeEliLookupKey,
+  normalizeOfficialReferenceLookupKey,
+  normalizeReferenceNumber,
+} = require("./search-records");
 const {
   EUROVOC_INDEX_OPTIONS,
   buildEurovocSearch,
@@ -19,7 +25,6 @@ const {
   isNotYetInForce,
   mergeSupplementalRecords,
   normalizeCelexLookupKey,
-  sqliteSearchRecords,
   titleIndexOptions,
   titleIndexStoredFields,
   todayIso,
@@ -30,7 +35,7 @@ const DEFAULT_SEARCH_CACHE_PATH = process.env.SEARCH_CACHE_PATH || BUILTIN_SEARC
 const DEFAULT_SQLITE_DATA_PATH = path.join(__dirname, "data", "data.sqlite");
 const DEFAULT_DEFINITIONS_PATH = path.join(__dirname, "data", "definitions.json");
 const DEFAULT_FULLTEXT_SQLITE_PATH = path.join(__dirname, "data", "fulltext.sqlite");
-const SQLITE_SCHEMA_VERSION = 5;
+const SQLITE_SCHEMA_VERSION = 6;
 // Own copy of the version stamped by fulltext-index-build.js (FULLTEXT_SCHEMA_VERSION
 // there) — citation-graph-store.js style: a separate optional artifact keeps its own
 // lock-step constant rather than importing across files. Bump both together.
@@ -56,31 +61,6 @@ function readOptionalJson(inputPath) {
   return JSON.parse(raw);
 }
 
-function normalizeEliLookupKey(eli) {
-  const normalized = String(eli || "")
-    .trim()
-    .replace(/\/+$/, "")
-    .replace(/^https:/i, "http:")
-    .toLowerCase();
-  return normalized || null;
-}
-
-function normalizeReferenceNumber(value) {
-  if (value == null) return null;
-  const digits = String(value).trim();
-  if (!/^\d+$/.test(digits)) return null;
-  return String(Number.parseInt(digits, 10));
-}
-
-function normalizeOfficialReferenceLookupKey(reference) {
-  const actType = String(reference?.actType || "").trim().toLowerCase();
-  const year = String(reference?.year || "").trim();
-  const number = normalizeReferenceNumber(reference?.number);
-
-  if (!actType || !year || !number) return null;
-  return `${actType}|${year}|${number}`;
-}
-
 function buildCanonicalEliFromReference(reference) {
   const actType = String(reference?.actType || "").trim().toLowerCase();
   const year = String(reference?.year || "").trim();
@@ -94,59 +74,6 @@ function buildCanonicalEliFromReference(reference) {
 
   if (!segment || !year || !number) return null;
   return `http://data.europa.eu/eli/${segment}/${year}/${number}/oj`;
-}
-
-// Almost every lookup has one record. Only allocate a bucket on collision.
-// Preserve insertion order (including duplicate rows) for alias ranking.
-function addLookup(index, key, record) {
-  const match = index.get(key);
-  if (!match) index.set(key, record);
-  else if (Array.isArray(match)) match.push(record);
-  else index.set(key, [match, record]);
-}
-
-function getDeterministicMatch(index, key) {
-  const match = key && index.get(key);
-  return match && !Array.isArray(match) ? match : null;
-}
-
-function aliasMatches(index, key) {
-  const match = index.get(key);
-  if (!match) return [];
-  return Array.isArray(match) ? match : [match];
-}
-
-const INTERNED_FIELDS = ["type", "date", "entryIntoForce", "endOfValidity", "celexYear", "celexNumber"];
-
-// Records are parsed row by row, so ~80k of them would each hold their own copy
-// of the same dates, EuroVoc labels and alias lists. Point equal values at one
-// copy. The shared arrays are read-only from here on.
-function createRecordCompactor() {
-  const strings = new Map();
-  const lists = new Map();
-  const intern = (value) => {
-    if (typeof value !== "string") return value;
-    const known = strings.get(value);
-    if (known !== undefined) return known;
-    strings.set(value, value);
-    return value;
-  };
-  const internList = (list) => {
-    const key = JSON.stringify(list);
-    let known = lists.get(key);
-    if (!known) lists.set(key, known = list.map(intern));
-    return known;
-  };
-  return (record) => {
-    for (const field of INTERNED_FIELDS) {
-      if (typeof record[field] === "string") record[field] = intern(record[field]);
-    }
-    if (Array.isArray(record.eurovoc)) record.eurovoc = internList(record.eurovoc);
-    if (Array.isArray(record.aliases)) {
-      const structural = structuralAliases(record);
-      record.aliases = internList(record.aliases.filter((alias) => !structural.includes(alias)));
-    }
-  };
 }
 
 const IN_FORCE_BOOST = 1.08;
@@ -425,13 +352,9 @@ class JsonLegalCacheStore {
       maxGlobalPrior: options.rankingConfig?.maxGlobalPrior ?? MAX_GLOBAL_PRIOR,
     };
     this.payload = null;
-    this.records = [];
+    this.searchRecords = new MemorySearchRecords([]);
     this.loadedAt = null;
     this.loadError = null;
-    this.byCelex = new Map();
-    this.byEli = new Map();
-    this.byOfficialReference = new Map();
-    this.byAlias = new Map();
     this.miniSearch = null;
     this.eurovocSearch = null;
     this.excerptMiniSearch = null;
@@ -865,12 +788,8 @@ class JsonLegalCacheStore {
 
   resetIndexes() {
     this.payload = null;
-    this.records = [];
+    this.searchRecords = new MemorySearchRecords([]);
     this.loadedAt = null;
-    this.byCelex = new Map();
-    this.byEli = new Map();
-    this.byOfficialReference = new Map();
-    this.byAlias = new Map();
     this.miniSearch = null;
     this.definitionTerms = [];
     this.definitionOccurrences = [];
@@ -887,42 +806,16 @@ class JsonLegalCacheStore {
     return false;
   }
 
+  // Every record, in serving order. The SQLite store reads them all from disk
+  // for this, so it is for tests and offline tools, not for serving requests.
+  get records() {
+    return [...this.searchRecords.all()];
+  }
+
   // `persisted` carries the title/alias and EuroVoc indexes read from
   // data.sqlite; without it they are built in memory with MiniSearch.
   indexRecords(records, { includeExcerpt, persisted = null }) {
-    this.records = records;
-    this.byCelex = new Map();
-    this.byEli = new Map();
-    this.byOfficialReference = new Map();
-    this.byAlias = new Map();
-    const compactRecord = createRecordCompactor();
-
-    for (const record of records) {
-      compactRecord(record);
-      const celexKey = normalizeCelexLookupKey(record.celex);
-      if (celexKey) {
-        this.byCelex.set(celexKey, record);
-      }
-
-      const eliKey = normalizeEliLookupKey(record.eli);
-      if (eliKey) {
-        addLookup(this.byEli, eliKey, record);
-      }
-
-      const referenceKey = normalizeOfficialReferenceLookupKey({
-        actType: record.type,
-        year: record.celexYear,
-        number: record.celexNumber,
-      });
-      if (referenceKey) {
-        addLookup(this.byOfficialReference, referenceKey, record);
-      }
-
-      for (const alias of record.aliases || []) {
-        addLookup(this.byAlias, alias, record);
-      }
-    }
-
+    this.searchRecords = persisted?.records || new MemorySearchRecords(records);
     const revised = this.rankingProfile !== "baseline";
     // `miniSearch` and `eurovocSearch` are either MiniSearch instances or
     // PersistedSearchIndex readers; searchLaws uses only search() on them.
@@ -947,13 +840,7 @@ class JsonLegalCacheStore {
         );
       }
 
-      // build-sqlite-data.js indexes exactly these records, through the same
-      // sqliteSearchRecords, so the persisted indexes' ids resolve here.
-      const records = sqliteSearchRecords((function* lawRows() {
-        for (const row of database.prepare("SELECT record_json FROM laws ORDER BY ordinal").iterate()) {
-          yield JSON.parse(row.record_json);
-        }
-      })());
+      const records = new PersistedSearchRecords(database);
       // Stored fields only feed boostDocument, which only the baseline ranking
       // profile passes, so the lookup is built on first use. Like MiniSearch,
       // the index resolves "not yet in force" against the day it was loaded,
@@ -963,7 +850,7 @@ class JsonLegalCacheStore {
       const storedFields = (celex) => {
         if (!storedFieldsByCelex) {
           storedFieldsByCelex = new Map();
-          for (const record of records) {
+          for (const record of records.all()) {
             if (!storedFieldsByCelex.has(record.celex)) {
               storedFieldsByCelex.set(record.celex, titleIndexStoredFields(record, today));
             }
@@ -972,6 +859,7 @@ class JsonLegalCacheStore {
         return storedFieldsByCelex.get(celex) || {};
       };
       const persisted = {
+        records,
         title: PersistedSearchIndex.open(
           database,
           "title",
@@ -986,12 +874,7 @@ class JsonLegalCacheStore {
       }
 
       this.database = database;
-      this.citationCounts = this.rankingProfile === "baseline" ? new Map() : new Map(database.prepare(`
-          SELECT target_celex AS celex, COUNT(DISTINCT source_celex) AS count
-          FROM citations
-          WHERE kind = 'legislation'
-          GROUP BY target_celex
-        `).all().map((row) => [normalizeCelexLookupKey(row.celex), row.count]));
+      this.citationCounts = this.rankingProfile === "baseline" ? new Map() : records.citationCounts;
       this.excerptSearchStatement = database.prepare(`
         SELECT mapping.celex
         FROM law_excerpts
@@ -1035,7 +918,7 @@ class JsonLegalCacheStore {
         "SELECT value FROM metadata WHERE key = 'definitions_available'"
       ).get()?.value === "1";
       this.payload = null;
-      this.indexRecords(records, { includeExcerpt: false, persisted });
+      this.indexRecords(null, { includeExcerpt: false, persisted });
       // indexRecords resets only law indexes; preserve the SQLite availability
       // discovered above after it has initialized common store state.
       this.definitionsAvailable = database.prepare(
@@ -1122,7 +1005,7 @@ class JsonLegalCacheStore {
   }
 
   isReady() {
-    return this.records.length > 0;
+    return this.searchRecords.count > 0;
   }
 
   getStatus() {
@@ -1131,7 +1014,7 @@ class JsonLegalCacheStore {
       cachePath: this.cachePath,
       loadedAt: this.loadedAt,
       generatedAt: this.datasetGeneratedAt,
-      count: this.records.length,
+      count: this.searchRecords.count,
       error: this.loadError,
       fulltext: this.getFulltextStatus(),
     };
@@ -1368,9 +1251,10 @@ class JsonLegalCacheStore {
   }
 
   getRankingSignalStats() {
-    const celexes = new Set(this.records.map((record) => normalizeCelexLookupKey(record.celex)).filter(Boolean));
+    const { records } = this;
+    const celexes = new Set(records.map((record) => normalizeCelexLookupKey(record.celex)).filter(Boolean));
     let citedCelexes = this.citationCounts;
-    let excerptRecords = this.records.filter((record) => String(record.excerpt || "").trim()).length;
+    let excerptRecords = records.filter((record) => String(record.excerpt || "").trim()).length;
     if (this.database) {
       citedCelexes = new Map(this.database.prepare(`
         SELECT DISTINCT target_celex AS celex
@@ -1381,9 +1265,9 @@ class JsonLegalCacheStore {
         "SELECT COUNT(DISTINCT celex) AS count FROM law_excerpt_map"
       ).get().count;
     }
-    const countMatching = (predicate) => this.records.filter(predicate).length;
+    const countMatching = (predicate) => records.filter(predicate).length;
     return {
-      records: this.records.length,
+      records: records.length,
       eurovocRecords: countMatching((record) => (record.eurovoc || []).length > 0),
       knownStatusRecords: countMatching((record) => typeof record.inForce === "boolean"),
       inForceRecords: countMatching((record) => record.inForce === true),
@@ -1420,24 +1304,28 @@ class JsonLegalCacheStore {
     };
 
     if (parsed.celex) {
-      addMatch(getDeterministicMatch(this.byCelex, parsed.celex));
+      addMatch(this.searchRecords.byCelex(parsed.celex));
     }
 
     if (parsed.type && parsed.year && parsed.number) {
       const referenceKey = `${parsed.type}|${parsed.year}|${parsed.number}`;
-      addMatch(getDeterministicMatch(this.byOfficialReference, referenceKey));
+      addMatch(this.searchRecords.byReference(referenceKey));
     } else if (parsed.year && parsed.number) {
       // A bare year/number is still an official reference; pre-2015 sequences
       // can overlap across act types, so probe each type in deterministic order.
       for (const type of ["regulation", "directive", "decision"]) {
         const referenceKey = `${type}|${parsed.year}|${parsed.number}`;
-        addMatch(getDeterministicMatch(this.byOfficialReference, referenceKey));
+        addMatch(this.searchRecords.byReference(referenceKey));
       }
     }
 
+    // An act type ("regulation") is an alias of tens of thousands of acts. Only
+    // `limit` matches can be returned, so read no more than could yield them;
+    // the slack covers acts already matched and duplicated rows.
+    const maxAliasMatches = options.onDiagnostics ? Infinity : limit * 2 + 10;
     for (const key of [parsed.normalized, parsed.compact]) {
       if (!key) continue;
-      for (const record of this.recordsByAlias(key)) {
+      for (const record of this.recordsByAlias(key, maxAliasMatches)) {
         addMatch(record);
       }
     }
@@ -1448,7 +1336,7 @@ class JsonLegalCacheStore {
     // produced by broad title OR searches.
     if (!requestsHistoricalLaw(parsed)) {
       for (const key of containedAliasKeys(parsed.normalized)) {
-        for (const record of this.recordsByAlias(key)) addMatch(record);
+        for (const record of this.recordsByAlias(key, maxAliasMatches)) addMatch(record);
       }
     }
 
@@ -1468,7 +1356,7 @@ class JsonLegalCacheStore {
         }
       }
       for (const hit of hits) {
-        addMatch(getDeterministicMatch(this.byCelex, normalizeCelexLookupKey(hit.id)));
+        addMatch(this.searchRecords.byCelex(normalizeCelexLookupKey(hit.id)));
       }
     }
 
@@ -1479,7 +1367,7 @@ class JsonLegalCacheStore {
         hits = this.searchExcerpts(buildFtsExpression(terms, "OR"));
       }
       for (const hit of hits) {
-        addMatch(getDeterministicMatch(this.byCelex, normalizeCelexLookupKey(hit.celex)));
+        addMatch(this.searchRecords.byCelex(normalizeCelexLookupKey(hit.celex)));
       }
     }
 
@@ -1525,7 +1413,7 @@ class JsonLegalCacheStore {
           }
           previousScore = hitScore;
           const celex = normalizeCelexLookupKey(idForHit(hit));
-          const record = getDeterministicMatch(this.byCelex, celex);
+          const record = candidates.get(celex)?.record || this.searchRecords.byCelex(celex);
           if (!record) return;
           sourceIds[source].push(celex);
           let candidate = candidates.get(celex);
@@ -1634,42 +1522,41 @@ class JsonLegalCacheStore {
   }
 
   // Every record carrying the alias `key`. Structural aliases (the CELEX number,
-  // with or without the act type) are not in byAlias; see structuralAliases.
-  recordsByAlias(key) {
-    const matches = aliasMatches(this.byAlias, key);
+  // with or without the act type) are not stored as such; see structuralAliases.
+  recordsByAlias(key, max = Infinity) {
+    const matches = this.searchRecords.byAlias(key, max);
     const structural = parseStructuralAlias(key);
-    const record = structural && this.byCelex.get(structural.celex);
+    const record = structural && this.searchRecords.byCelex(structural.celex);
     if (!record || (structural.type && structural.type !== record.type)) return matches;
     return [record, ...matches];
   }
 
   getByCelex(celex) {
-    return getDeterministicMatch(this.byCelex, normalizeCelexLookupKey(celex));
+    return this.searchRecords.byCelex(normalizeCelexLookupKey(celex));
   }
 
   getByEli(eli) {
-    return getDeterministicMatch(this.byEli, normalizeEliLookupKey(eli));
+    return this.searchRecords.byEli(normalizeEliLookupKey(eli));
   }
 
   getByOfficialReference(reference) {
-    return getDeterministicMatch(this.byOfficialReference, normalizeOfficialReferenceLookupKey(reference));
+    return this.searchRecords.byReference(normalizeOfficialReferenceLookupKey(reference));
   }
 
   // Reference resolution reduced to plain, cloneable data. Consumers that only
   // resolve citations (the citation graph builder's workers) can rebuild these
   // lookups in milliseconds instead of re-reading the cache and re-indexing
   // MiniSearch, which dominates load() and which they never query. Ambiguous keys
-  // are dropped here so the index resolves exactly as getDeterministicMatch does.
+  // are dropped here so the index resolves exactly as getByOfficialReference does.
   exportReferenceIndex() {
     const officialRef = {};
-    for (const [key, record] of this.byOfficialReference) {
-      if (!Array.isArray(record) && record.celex) {
-        officialRef[key] = String(record.celex).toUpperCase();
-      }
+    for (const [key, celex] of this.searchRecords.uniqueReferences()) {
+      if (celex) officialRef[key] = String(celex).toUpperCase();
     }
     const celexTitle = {};
-    for (const [key, record] of this.byCelex) {
-      celexTitle[key] = record.title ?? null;
+    for (const record of this.searchRecords.all()) {
+      const key = normalizeCelexLookupKey(record.celex);
+      if (key) celexTitle[key] = record.title ?? null;
     }
     return { officialRef, celexTitle };
   }

@@ -33,7 +33,6 @@ const {
 } = require('./shared/api-utils');
 const { CapacityError, createSemaphore } = require('./shared/concurrency');
 const { createAnalytics } = require('./shared/analytics');
-const { evictFromFileCache } = require('./shared/file-cache');
 const { createIdleGcMiddleware, returnFreeHeap } = require('./shared/idle-gc');
 
 const app = express();
@@ -410,11 +409,9 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error' });
 });
 
-// Loading the stores leaves ~100 MB of garbage that a server sitting idle after
+// Loading modules and stores leaves garbage that a server sitting idle after
 // startup would otherwise hold. Collect it before the first request is accepted.
 returnFreeHeap();
-// Loading also read all ~200 MB of data.sqlite once; searches need little of it.
-if (legalCacheStore.sqlitePath) evictFromFileCache([legalCacheStore.sqlitePath]);
 
 const server = app.listen(PORT, () => {
   console.log(`EUR-Lex FMX API running on port ${PORT}`);

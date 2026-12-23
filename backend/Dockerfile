@@ -44,7 +44,7 @@ FROM dependencies AS data-builder
 # and converted again. title-index.js and persisted-search-index.js are here
 # because the converter also builds and persists the title/EuroVoc search
 # indexes the server reads back.
-COPY search/build-sqlite-data.js search/search-ranking.js search/title-index.js search/persisted-search-index.js ./search/
+COPY search/build-sqlite-data.js search/search-ranking.js search/search-records.js search/title-index.js search/persisted-search-index.js ./search/
 
 # Precomputed data caches are NOT committed to git — a ~48 MB blob would bloat
 # history permanently. They ship as GitHub Release assets (public repo, no auth)

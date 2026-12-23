@@ -640,8 +640,13 @@ and tie order included; `search/persisted-search-index.test.js` enforces that.
 The JSON path builds all three indexes in memory with MiniSearch (including a
 separate excerpt index) as its development fallback; production serves SQLite.
 
-On `data-2026-10-05.01` this costs roughly 200 MB V8 heap / 330 MB process RSS
-after load, before a law is parsed or a browser is launched. Provision at least 1.5 GiB for the backend process so law
+The act records and their CELEX, ELI, official-reference and alias lookups stay
+on disk too: the build writes them, with the citation counts used in ranking, into
+`data.sqlite`, and `search/search-records.js` reads the few hundred a query needs.
+The JSON path keeps them in memory behind the same interface.
+
+On `data-2026-12-05.01` the server holds roughly 95 MB of its own memory after
+load, before a law is parsed or a browser is launched. Provision at least 1.5 GiB for the backend process so law
 fetching and parsing have headroom. Re-run `search/eval/run.js` after changing
 the data release or Node runtime; see `search/eval/README.md` for the quality,
 latency, memory, signal-coverage, and paired-comparison gates.
@@ -882,6 +887,7 @@ backend/
 │  ├─ build-sqlite-data.js
 │  ├─ search-index.js
 │  ├─ search-ranking.js
+│  ├─ search-records.js
 │  ├─ search-route.js
 │  ├─ search-regression.test.js
 │  └─ search-route.test.js

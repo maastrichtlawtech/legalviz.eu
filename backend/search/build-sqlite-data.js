@@ -8,6 +8,7 @@ const Database = require("better-sqlite3");
 
 const { SEARCH_INDEX_SCHEMA, writeSearchIndex } = require("./persisted-search-index");
 const { enrichSearchRecord } = require("./search-ranking");
+const { SEARCH_RECORDS_SCHEMA, writeSearchRecords } = require("./search-records");
 const {
   buildEurovocSearch,
   buildMiniSearch,
@@ -23,7 +24,7 @@ const DEFAULT_CASE_LAW_CACHE_PATH = path.join(__dirname, "data", "case-law-cache
 const DEFAULT_CITATION_GRAPH_PATH = path.join(__dirname, "data", "citation-graph.json");
 const DEFAULT_DEFINITIONS_PATH = path.join(__dirname, "data", "definitions.json");
 // Keep in lock-step with SQLITE_SCHEMA_VERSION in legal-cache-store.js.
-const SQLITE_SCHEMA_VERSION = 5;
+const SQLITE_SCHEMA_VERSION = 6;
 
 // Normalized form of a cited article, matching how the store compares them, so the
 // (target_celex, target_article_key) index can serve the lookup directly rather than
@@ -234,6 +235,7 @@ function buildSqliteData({
         value TEXT NOT NULL
       ) STRICT;
       ${SEARCH_INDEX_SCHEMA}
+      ${SEARCH_RECORDS_SCHEMA}
       CREATE TABLE laws (
         ordinal INTEGER PRIMARY KEY,
         celex TEXT,
@@ -362,6 +364,7 @@ function buildSqliteData({
     let expectedExcerptCount = 0;
     const storedRecords = [];
     let searchIndexes = null;
+    let searchRecordCount = 0;
     let skippedCitationEdges = 0;
     database.exec("BEGIN IMMEDIATE");
     try {
@@ -450,6 +453,7 @@ function buildSqliteData({
         );
       }
       for (const [celex, title] of citationSourceTitles) insertCitationSource.run(celex, title);
+      searchRecordCount = writeSearchRecords(database, indexRecords);
       insertMetadata.run("citation_edge_count", String(citationEdges.length - skippedCitationEdges));
       for (const row of definitionOccurrences) {
         insertDefinitionOccurrence.run(
@@ -480,6 +484,7 @@ function buildSqliteData({
     if (integrity !== "ok") throw new Error(`SQLite integrity check failed: ${integrity}`);
 
     const lawCount = database.prepare("SELECT COUNT(*) AS count FROM laws").get().count;
+    const storedSearchRecords = database.prepare("SELECT COUNT(*) AS count FROM search_records").get().count;
     const caseLawCount = database.prepare("SELECT COUNT(*) AS count FROM case_law").get().count;
     const excerptCount = database.prepare("SELECT COUNT(*) AS count FROM law_excerpts").get().count;
     const excerptMapCount = database.prepare("SELECT COUNT(*) AS count FROM law_excerpt_map").get().count;
@@ -497,6 +502,9 @@ function buildSqliteData({
     `).get().count;
     if (lawCount !== records.length) {
       throw new Error(`SQLite law count mismatch: wrote ${lawCount}, expected ${records.length}`);
+    }
+    if (storedSearchRecords !== searchRecordCount) {
+      throw new Error(`SQLite search record count mismatch: wrote ${storedSearchRecords}, expected ${searchRecordCount}`);
     }
     if (caseLawCount !== caseLawEntries.length) {
       throw new Error(`SQLite case-law count mismatch: wrote ${caseLawCount}, expected ${caseLawEntries.length}`);

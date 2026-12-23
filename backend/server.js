@@ -108,7 +108,7 @@ const lawMirror = createLawMirror({
   dir: process.env.LAW_MIRROR_DIR || path.join(__dirname, 'search', 'data'),
 });
 
-const { findDownloadUrls, findFmx4Uri, prepareLawPayload, sendLawResponse } = createFmxService({
+const { assertCelexExists, findDownloadUrls, findFmx4Uri, prepareLawPayload, sendLawResponse } = createFmxService({
   CELLAR_BASE,
   FMX_DIR: CACHE_DIR,
   STORAGE_LIMIT_MB,
@@ -197,7 +197,8 @@ const emptyHtmlParseCache = new Map(); // celex -> { servedLang, parsed }
  * Parses on each request (JSDOM is fast; the network/Playwright fetch is the bottleneck).
  *
  * 1. Check disk cache for raw HTML (keyed by the language actually served, always English)
- * 2. If miss, fetch from EUR-Lex (plain fetch first, Playwright on WAF challenge)
+ * 2. If miss, answer 404 when Cellar has no such CELEX, else fetch from EUR-Lex
+ *    (plain fetch first, Playwright on WAF challenge)
  *    and, if EUR-Lex is unreachable, read the corpus mirror instead (#246)
  * 3. Store raw HTML to disk cache (same served-language key), unless it came
  *    from the mirror, so the next request tries EUR-Lex again
@@ -235,6 +236,9 @@ async function loadHtmlLaw(celex, lang) {
   }
 
   if (!rawHtml) {
+    // An unknown CELEX would otherwise launch Chromium and be served as an
+    // empty law.
+    await assertCelexExists(celex);
     try {
       rawHtml = await fetchFreshHtml();
     } catch (err) {

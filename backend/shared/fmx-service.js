@@ -18,6 +18,9 @@ const CACHE_PROBE_BYTES = 64 * 1024;
 const FMX_PATH_MEMO_TTL_MS = 6 * 60 * 60 * 1000;
 // Writers normally finish in seconds; an hour leaves ample room for a slow
 // download while still cleaning up temp files left by crashed processes.
+// The existence check runs before a slower fetch, so it must not add a full
+// upstream timeout to it when Cellar is down.
+const EXISTENCE_CHECK_TIMEOUT_MS = 5000;
 const FMX_TEMP_FILE_MAX_AGE_MS = 60 * 60 * 1000;
 // Suffix of a law served from the bundled corpus mirror rather than Cellar.
 // It ends in `.combined.xml` so the integrity probe checks the wrapper, and
@@ -311,6 +314,30 @@ function createFmxService({
     if (response.status === 404) throw new ClientError('Law not found in EUR-Lex Cellar', 404, 'celex_not_found');
     if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`);
     return response.text();
+  }
+
+  /**
+   * Throws the `celex_not_found` 404 when Cellar definitely has no such CELEX.
+   * EUR-Lex answers an unknown CELEX with a 200 page of site boilerplate, so
+   * the HTML fallback cannot tell on its own. Anything short of a 404 (outage,
+   * timeout, throttling) proves nothing and lets the caller go on, as does an
+   * act the corpus mirror holds.
+   */
+  async function assertCelexExists(celex) {
+    if (mirror?.enabled && (mirror.hasFmx(celex) || mirror.hasHtml(celex))) return;
+    let status;
+    try {
+      const response = await fetch(`${CELLAR_BASE}/celex/${celex}`, {
+        headers: { Accept: '*/*', 'Accept-Language': 'eng' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(EXISTENCE_CHECK_TIMEOUT_MS),
+      });
+      status = response.status;
+      await response.body?.cancel();
+    } catch {
+      return;
+    }
+    if (status === 404) throw new ClientError('Law not found in EUR-Lex Cellar', 404, 'celex_not_found');
   }
 
   function extractUris(rdf) {
@@ -690,6 +717,7 @@ function createFmxService({
   }
 
   return {
+    assertCelexExists,
     findDownloadUrls,
     findFmx4Uri,
     prepareLawPayload,

@@ -527,3 +527,27 @@ test('an act missing from the mirror keeps the original Cellar error', async () 
     /fetch failed/,
   );
 });
+
+test('assertCelexExists rejects only a definite Cellar 404', async () => {
+  const { assertCelexExists } = makeService();
+  const answer = (fetchImpl) => withMockFetch(fetchImpl, () => assertCelexExists('39999R9999'));
+
+  await assert.rejects(
+    answer(async () => new Response('missing', { status: 404 })),
+    (err) => err.statusCode === 404 && err.code === 'celex_not_found',
+  );
+  for (const status of [200, 403, 429, 500, 503]) {
+    await answer(async () => new Response('body', { status }));
+  }
+  await answer(async () => { throw new TypeError('fetch failed'); });
+  await answer(async () => { throw new DOMException('timed out', 'TimeoutError'); });
+});
+
+test('assertCelexExists trusts the corpus mirror over a Cellar 404', async () => {
+  const mirror = { enabled: true, lang: 'ENG', hasFmx: () => false, hasHtml: () => true };
+  const { assertCelexExists } = makeService(makeCacheDir(), 100, mirror);
+  await withMockFetch(
+    async () => { throw new Error('Cellar should not be asked'); },
+    () => assertCelexExists('31987L0372'),
+  );
+});

@@ -1,14 +1,14 @@
 'use strict';
 
-const { execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-// Running Chromium once leaves ~200 MB of its own binaries in the operating
-// system's page cache. The kernel reclaims that under pressure, but a container
-// far below its memory limit never has any, so it stays on the memory graph.
+const { evictFromFileCache } = require('./file-cache');
+
+// Running Chromium once leaves ~200 MB of its own binaries and ~90 MB of system
+// fonts in the page cache; see file-cache.js for why they stay there.
+const FONT_DIRECTORY = '/usr/share/fonts';
 const DEFAULT_DELAY_MS = 10_000;
-const EVICT_TIMEOUT_MS = 10_000;
 
 /**
  * Playwright's Chromium directories next to `executablePath`, which looks like
@@ -30,25 +30,14 @@ function chromiumDirectories(executablePath) {
   }
 }
 
-// Node has no posix_fadvise. GNU dd does: with `iflag=nocache count=0` it reads
-// nothing and asks the kernel to drop the file's cached pages. Pages a running
-// browser still maps are skipped, so a concurrent launch is safe. This is only
-// an optimisation: failures, such as a dd without the flag, are ignored.
-function evictFiles(directories) {
-  execFile('find', [
-    ...directories, '-type', 'f', '-size', '+64k',
-    '-exec', 'dd', 'if={}', 'iflag=nocache', 'count=0', 'status=none', ';',
-  ], { timeout: EVICT_TIMEOUT_MS }, () => {});
-}
-
 /**
- * Drops Chromium's files from the page cache once it has been closed for
- * `delayMs`. A launch in the meantime cancels it, so back-to-back fetches keep
- * their warm start.
+ * Drops Chromium's files and the fonts it read from the page cache once it has
+ * been closed for `delayMs`. A launch in the meantime cancels it, so
+ * back-to-back fetches keep their warm start.
  */
 function createBrowserFileCache({
   delayMs = DEFAULT_DELAY_MS,
-  evict = evictFiles,
+  evict = evictFromFileCache,
   enabled = process.platform === 'linux',
 } = {}) {
   let directories = [];
@@ -66,7 +55,7 @@ function createBrowserFileCache({
       if (directories.length === 0) return;
       timer = setTimeout(() => {
         timer = null;
-        evict(directories);
+        evict([...directories, FONT_DIRECTORY]);
       }, delayMs);
       timer.unref();
     },

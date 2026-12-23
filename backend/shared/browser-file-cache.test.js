@@ -16,11 +16,11 @@ function setup(t, options = {}) {
     delayMs: 1000, enabled: true, evict: (directories) => evicted.push(directories), ...options,
   });
   const executable = path.join(root, 'chromium-1', 'chrome-linux', 'chrome');
-  const expected = ['chromium-1', 'chromium_headless_shell-1'].map((name) => path.join(root, name));
+  const expected = ['chromium-1', 'chromium_headless_shell-1'].map((name) => path.join(root, name)).concat('/usr/share/fonts');
   return { cache, evicted, executable, expected, tick: (ms) => t.mock.timers.tick(ms) };
 }
 
-test('evicts only the Chromium builds, once the browser has stayed closed', (t) => {
+test('evicts only the Chromium builds and fonts, once the browser has stayed closed', (t) => {
   const { cache, evicted, executable, expected, tick } = setup(t);
   cache.launched(executable);
   tick(5000);
@@ -28,7 +28,7 @@ test('evicts only the Chromium builds, once the browser has stayed closed', (t) 
   tick(999);
   assert.deepEqual(evicted, []);
   tick(1);
-  assert.deepEqual(evicted.map((directories) => [...directories].sort()), [expected]);
+  assert.deepEqual(evicted.map((directories) => [...directories].sort()), [[...expected].sort()]);
   tick(5000);
   assert.equal(evicted.length, 1);
 });

@@ -158,5 +158,5 @@ ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 
 ENV NODE_ENV=production
 EXPOSE 3000
-# server.js collects the garbage from loading its data once, before it listens.
+# --expose-gc lets shared/idle-gc.js return free heap after startup and when idle.
 CMD ["node", "--expose-gc", "server.js"]

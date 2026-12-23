@@ -33,6 +33,7 @@ const {
 } = require('./shared/api-utils');
 const { CapacityError, createSemaphore } = require('./shared/concurrency');
 const { createAnalytics } = require('./shared/analytics');
+const { createIdleGcMiddleware, returnFreeHeap } = require('./shared/idle-gc');
 
 const app = express();
 // Trust a fixed number of proxy hops so req.ip reflects the real client
@@ -94,6 +95,7 @@ citationGraphStore.load();
 const analytics = createAnalytics({ cacheDir: CACHE_DIR, dataStore: legalCacheStore });
 
 // Middleware
+app.use(createIdleGcMiddleware());
 // Expose X-Law-Source so the web app can tell a corpus-mirror copy (#246)
 // apart and keep it out of its long-lived IndexedDB cache.
 app.use(cors({ exposedHeaders: ['X-Law-Source'] }));
@@ -403,13 +405,9 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error' });
 });
 
-// Loading the stores leaves ~90 MB of garbage in half-empty heap pages, and V8
-// collects only when the process allocates: a server that starts and then sits
-// idle would hold all of it. An ordinary gc() frees the objects but keeps most
-// of the pages; the last-resort flavour also compacts the heap and returns them
-// to the system. It takes ~0.1 s, before the first request is accepted. `gc`
-// exists only under --expose-gc, which the Dockerfile passes.
-global.gc?.({ type: 'major', flavor: 'last-resort' });
+// Loading the stores leaves ~100 MB of garbage that a server sitting idle after
+// startup would otherwise hold. Collect it before the first request is accepted.
+returnFreeHeap();
 
 const server = app.listen(PORT, () => {
   console.log(`EUR-Lex FMX API running on port ${PORT}`);

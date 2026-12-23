@@ -1,6 +1,7 @@
 const { createRequire } = require("module");
 
 const { ClientError, LANG_3_TO_2 } = require("./api-utils");
+const { createBrowserFileCache } = require("./browser-file-cache");
 const { referenceDedupeKey, enforceInternalReferenceIntegrity } = require("./legal-reference-core.mjs");
 // languages.mjs is pure data + regex builders with no DOM dependency, so it can
 // be require(esm)'d at load time — unlike fmxParser.mjs, which needs the
@@ -23,6 +24,7 @@ let sharedPlaywrightBrowser = null;
 let sharedPlaywrightBrowserKey = null;
 let sharedPlaywrightPage = null;
 let browserIdleTimer = null;
+const browserFileCache = createBrowserFileCache();
 
 function normalizeText(text) {
   return String(text || "")
@@ -1531,6 +1533,7 @@ async function closeSharedPlaywrightBrowser() {
   } catch {}
   sharedPlaywrightBrowser = null;
   sharedPlaywrightBrowserKey = null;
+  browserFileCache.closed();
   console.log("[Playwright] Browser closed");
 }
 
@@ -1548,6 +1551,7 @@ async function getSharedPlaywrightBrowser(playwright, { playwrightBrowsersPath =
 
   await closeSharedPlaywrightBrowser();
   console.log("[Playwright] Launching browser...");
+  browserFileCache.launched(playwright.chromium.executablePath?.());
   sharedPlaywrightBrowser = await playwright.chromium.launch({ headless });
   sharedPlaywrightBrowserKey = key;
   resetBrowserIdleTimer();

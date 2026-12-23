@@ -33,15 +33,29 @@ const DEFAULT_PARSER_WORKER_RECYCLE_TASKS = 40;
 // An idle worker never collects the garbage its last parse left behind, and
 // on a quiet server that was most of the process's resident memory: after a
 // run of large acts one idle worker still held ~850 MB of heap. Retiring a
-// worker after a minute idle hands that back; the next parse pays the roughly
-// one-second worker startup again. Set PARSER_WORKER_IDLE_MS=0 to keep
-// workers for the life of the process.
-const DEFAULT_PARSER_WORKER_IDLE_MS = 60_000;
+// worker after 15 seconds idle hands that back; the next parse pays the roughly
+// one-second worker startup again. That still covers the overlapping requests
+// of one law view, while an isolated view no longer holds ~200 MB for a full
+// minute. Set PARSER_WORKER_IDLE_MS=0 to keep workers for the life of the
+// process.
+const DEFAULT_PARSER_WORKER_IDLE_MS = 15_000;
 const MAX_CONSECUTIVE_POOL_FAILURES = 3;
 
 function envInteger(name, fallback, { min = 0 } = {}) {
   const value = Number.parseInt(process.env[name] ?? "", 10);
   return Number.isInteger(value) && value >= min ? value : fallback;
+}
+
+// Rebuilds the error a worker reported. Callers branch on ClientError's status
+// and code (`law_not_found` drops a stale cached page, for example).
+function documentError(reported) {
+  const message = reported?.message || "Parser worker reported an unknown error";
+  const { client } = reported || {};
+  const error = client
+    ? new ClientError(message, client.statusCode, client.code, client.details)
+    : new Error(message);
+  if (reported?.stack) error.stack = reported.stack;
+  return error;
 }
 
 function createParserPool(options = {}) {
@@ -139,11 +153,11 @@ function createParserPool(options = {}) {
     }
 
     if (!reply?.ok) {
-      // A document-level parser error is not a worker failure. Let the
-      // current inline path raise the same error the server raised before
-      // the pool existed; importantly, its error must not enter the pool
-      // failure classifier above.
-      return parseInline(kind, input, lang);
+      // A document-level parser error is not a worker failure, so it stays out
+      // of the pool failure classifier above. Parsing the document again here
+      // would fail the same way, block the event loop, and load jsdom into the
+      // serving process for good.
+      throw documentError(reply?.error);
     }
 
     consecutiveFailures = 0;

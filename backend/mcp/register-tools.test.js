@@ -571,7 +571,7 @@ test('non-ClientError failures are sanitised before reaching the client', async 
   }
 });
 
-test('loading API routes and worker factories leaves jsdom unloaded until HTML conversion', () => {
+test('loading API routes and worker factories and converting HTML to text leaves jsdom unloaded', () => {
   require('node:child_process').execFileSync(process.execPath, ['-e', `
     const assert = require('node:assert/strict');
     require('../routes/api-routes');
@@ -580,7 +580,7 @@ test('loading API routes and worker factories leaves jsdom unloaded until HTML c
     const id = require.resolve('jsdom');
     assert.equal(require.cache[id], undefined);
     assert.equal(htmlToText('<p>Law</p>'), 'Law');
-    assert.ok(require.cache[id]);
+    assert.equal(require.cache[id], undefined);
   `], { cwd: __dirname });
 });
 
@@ -588,4 +588,13 @@ test('htmlToText strips markup and keeps block breaks', () => {
   assert.equal(htmlToText('<p>One.</p><p>Two.</p>'), 'One.\n\nTwo.');
   assert.equal(htmlToText('A<br>B'), 'A\nB');
   assert.equal(htmlToText(''), '');
+});
+
+test('htmlToText decodes entities, repairs markup and reads table cells', () => {
+  assert.equal(htmlToText('Caf&eacute;&nbsp;&amp; bar &#8212; &lt;b&gt;'), 'Café\u00a0& bar — <b>');
+  assert.equal(htmlToText('<p>One<p>Two <b>bold<!-- note --></p>'), 'One\n\nTwo bold');
+  assert.equal(
+    htmlToText('<table><tr><td>(a)</td><td>first</td></tr><tr><td>(b)</td><td>second</td></tr></table>'),
+    '(a)first\n\n(b)second',
+  );
 });

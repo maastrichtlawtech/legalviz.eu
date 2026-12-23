@@ -158,4 +158,5 @@ ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 
 ENV NODE_ENV=production
 EXPOSE 3000
-CMD ["node", "--optimize-for-size", "server.js"]
+# --expose-gc lets shared/idle-gc.js return free heap after startup and when idle.
+CMD ["node", "--expose-gc", "server.js"]

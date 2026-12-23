@@ -274,9 +274,30 @@ function enrichSearchRecord(record) {
   return enriched;
 }
 
+// Nearly every alias is the act's own CELEX number, alone or after its type
+// ("32016r0679", "regulation 32016r0679", "regulation32016r0679"). The runtime
+// store drops those three from its records and alias map and answers them from
+// its CELEX map instead. CELEX numbers with punctuation, such as
+// 32001D0001(01), do not normalise to one token and keep their aliases.
+function structuralAliases(record) {
+  const celex = String(record.celex || "").trim().toLowerCase();
+  const type = String(record.type || "");
+  if (!/^\d[a-z0-9]*$/.test(celex) || !/^[a-z]+$/.test(type)) return [];
+  return [celex, `${type} ${celex}`, `${type}${celex}`];
+}
+
+// The inverse: { type, celex } when `key` has the shape of a structural alias.
+// Types are letters only and a CELEX starts with a digit, so the split is unique.
+function parseStructuralAlias(key) {
+  const match = /^(?:([a-z]+) ?)?(\d[a-z0-9]*)$/.exec(String(key || ""));
+  return match ? { type: match[1] || null, celex: match[2].toUpperCase() } : null;
+}
+
 function determineMatchReason(law, parsed) {
   if (parsed.celex && law.celex === parsed.celex) return "celex_exact";
   if (law.aliases.includes(parsed.normalized) || law.aliases.includes(parsed.compact)) return "alias_exact";
+  const structural = structuralAliases(law);
+  if (structural.includes(parsed.normalized) || structural.includes(parsed.compact)) return "alias_exact";
   // Full titles used to be duplicated into aliases, so an exact-title query
   // historically reported alias_exact. Preserve that response contract without
   // indexing every long title two extra times.
@@ -304,5 +325,7 @@ module.exports = {
   enrichSearchRecord,
   inferTypeFromCelex,
   normalizeText,
-  parseStructuredQuery
+  parseStructuralAlias,
+  parseStructuredQuery,
+  structuralAliases
 };

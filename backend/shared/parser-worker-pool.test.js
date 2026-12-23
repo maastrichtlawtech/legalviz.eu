@@ -182,6 +182,29 @@ test("worker loss surfaces a 503 and never retries the parse inline", async () =
   await pool.close();
 });
 
+test("document errors from a real worker keep their status and code without an inline retry", async () => {
+  let inlineCalls = 0;
+  const inline = async () => { inlineCalls += 1; };
+  const pool = createParserPool({ poolSize: 1, parseFmxXml: inline, parseEurlexHtmlToCombined: inline });
+  try {
+    await assert.rejects(pool.parseEurlexHtmlToCombined("<html><body></body></html>"), (error) => {
+      assert.ok(error instanceof ClientError);
+      assert.equal(error.statusCode, 404);
+      assert.equal(error.code, "law_not_found");
+      assert.equal(error.message, "EUR-Lex HTML body is empty");
+      return true;
+    });
+    await assert.rejects(pool.parseFmxXml("<a></b>"), (error) => {
+      assert.ok(!(error instanceof ClientError));
+      assert.match(error.message, /FMX XML parse error/);
+      return true;
+    });
+    assert.equal(inlineCalls, 0);
+  } finally {
+    await pool.close();
+  }
+});
+
 test("parser recycling is transparent to queued callers and does not disable the pool", async () => {
   let starts = 0;
   let inlineCalls = 0;
@@ -406,7 +429,7 @@ test("parser pool defaults retain the builder-sized worker budget", () => {
   assert.equal(DEFAULT_PARSER_POOL_SIZE, 2);
   assert.equal(DEFAULT_PARSER_WORKER_HEAP_MB, 640);
   assert.equal(DEFAULT_PARSER_WORKER_RECYCLE_TASKS, 40);
-  assert.equal(DEFAULT_PARSER_WORKER_IDLE_MS, 60_000);
+  assert.equal(DEFAULT_PARSER_WORKER_IDLE_MS, 15_000);
 });
 
 test("idle workers are retired and replaced on the next task", async () => {

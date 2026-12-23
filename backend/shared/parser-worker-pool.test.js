@@ -82,6 +82,32 @@ test("parser workers handle FMX and HTML and stay alive across requests", async 
   }
 });
 
+test("serving pool starts a second worker only for overlapping jobs and honours the cap", async (t) => {
+  const workers = [];
+  const pool = createParserPool({
+    poolSize: 2,
+    queueLimit: 0,
+    spawnWorker() {
+      const worker = new FakeWorker();
+      workers.push(worker);
+      return worker;
+    },
+  });
+  t.after(() => pool.close());
+  const first = pool.parseFmxXml("first");
+  assert.equal(workers.length, 1);
+  workers[0].emit("message", { ok: true, result: 1 });
+  assert.equal(await first, 1);
+  const second = pool.parseFmxXml("second");
+  assert.equal(workers.length, 1);
+  const third = pool.parseFmxXml("third");
+  assert.equal(workers.length, 2);
+  await assert.rejects(pool.parseFmxXml("fourth"), { code: "parser_pool_overloaded" });
+  workers[0].emit("message", { ok: true, result: 2 });
+  workers[1].emit("message", { ok: true, result: 3 });
+  assert.deepEqual(await Promise.all([second, third]), [2, 3]);
+});
+
 test("disabled parser pool uses the inline parsers", async () => {
   let fmxCalls = 0;
   let htmlCalls = 0;
@@ -150,7 +176,9 @@ test("worker loss surfaces a 503 and never retries the parse inline", async () =
     },
   );
   assert.equal(inlineCalls, 0);
-  assert.equal(starts, 2, "the lost worker should be replaced for the next request");
+  assert.equal(starts, 1, "no work is waiting for a replacement");
+  await assert.rejects(pool.parseFmxXml("retry"), { code: "parser_worker_unavailable" });
+  assert.equal(starts, 2);
   await pool.close();
 });
 

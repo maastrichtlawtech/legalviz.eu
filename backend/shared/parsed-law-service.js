@@ -33,6 +33,7 @@ function createParsedLawResolver({
   runSparqlQuery,
   parseFmxXml: parseFmxXmlImpl = parseFmxXml,
 }) {
+  const inFlight = new Map();
   const parsedCache = new Map(); // `${celex}:${lang}:${skipFmxProbe}:${version}` -> parsed law
 
   // Prefer the memo the server shares with the /consolidated route: both paths
@@ -76,7 +77,18 @@ function createParsedLawResolver({
     const cacheKey = `${celex}:${lang}:${skipFmxProbe ? 1 : 0}:${version || 'none'}`;
     const cached = cacheGet(parsedCache, cacheKey);
     if (cached) return cached;
+    if (inFlight.has(cacheKey)) return inFlight.get(cacheKey);
 
+    const pending = parseLaw(celex, lang, skipFmxProbe, version, cacheKey);
+    inFlight.set(cacheKey, pending);
+    try {
+      return await pending;
+    } finally {
+      inFlight.delete(cacheKey);
+    }
+  }
+
+  async function parseLaw(celex, lang, skipFmxProbe, version, cacheKey) {
     let parsed = null;
     let source = 'fmx';
     // True when the text came from the bundled corpus mirror because EUR-Lex

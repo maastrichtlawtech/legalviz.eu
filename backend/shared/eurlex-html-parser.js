@@ -1,4 +1,3 @@
-const { JSDOM } = require("jsdom");
 const { createRequire } = require("module");
 
 const { ClientError, LANG_3_TO_2 } = require("./api-utils");
@@ -1231,7 +1230,7 @@ function buildHtmlCrossReferences({
   return crossReferences;
 }
 
-async function loadHelpers() {
+async function loadHelpers(JSDOM) {
   if (!helperPromise) {
     helperPromise = (async () => {
       if (typeof global.DOMParser === "undefined") {
@@ -1261,6 +1260,7 @@ async function loadHelpers() {
 }
 
 async function parseEurlexHtmlToCombined(htmlText, lang = "ENG") {
+  const { JSDOM } = require("jsdom");
   const dom = new JSDOM(htmlText, { url: "https://eur-lex.europa.eu/" });
   const document = dom.window.document;
   const langCode = normalizeText(document.documentElement.getAttribute("lang") || LANG_3_TO_2[lang] || "EN").toUpperCase();
@@ -1271,7 +1271,7 @@ async function parseEurlexHtmlToCombined(htmlText, lang = "ENG") {
     PARSER_VERSION,
     escapeHtml: parserEscapeHtml,
     maxDefinitionContinuationParagraphs: parserMaxDefinitionContinuationParagraphs,
-  } = await loadHelpers();
+  } = await loadHelpers(JSDOM);
   escapeHtml = parserEscapeHtml;
   maxDefinitionContinuationParagraphs = parserMaxDefinitionContinuationParagraphs;
   const langConfig = getLangConfig(langCode);

@@ -874,6 +874,22 @@ test("legal cache store searchLaws keeps a title match ahead of an excerpt-only 
   );
 });
 
+test("compact indexes preserve ordered alias collisions and omit ambiguous exported references", () => {
+  const store = new JsonLegalCacheStore(fixturePath);
+  const records = ["first", "second", "third"].map((title, i) => ({
+    title, celex: i === 1 ? "32020R0124" : "32020R0123", type: "regulation",
+    celexYear: "2020", celexNumber: i === 1 ? "124" : "123", aliases: ["widgets", title],
+  }));
+  store.indexRecords(records, { persisted: { title: {}, eurovoc: {} } });
+  assert.deepEqual(store.byAlias.get("widgets"), records);
+  assert.equal(store.byAlias.get("first"), records[0]);
+  assert.equal(store.getByCelex("32020R0123"), records[2]);
+  assert.deepEqual(store.exportReferenceIndex(), {
+    officialRef: { "regulation|2020|124": "32020R0124" },
+    celexTitle: { "32020R0123": "third", "32020R0124": "second" },
+  });
+});
+
 test("JSON and SQLite both preserve ambiguous lookups", () => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "legal-cache-store-"));
   const tempPath = path.join(tempDir, "ambiguous.json");

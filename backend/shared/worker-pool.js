@@ -85,6 +85,7 @@ function createWorkerPool({
   queueLimit = DEFAULT_QUEUE_LIMIT,
   recycleAfter = 0,
   idleTimeoutMs = 0,
+  startOnDemand = false,
 } = {}) {
   if (!Number.isInteger(poolSize) || poolSize < 1) {
     throw new Error(`Worker pool size must be a positive integer, got ${poolSize}`);
@@ -181,8 +182,13 @@ function createWorkerPool({
     return attachWorker(workerFactory());
   }
 
-  function ensureWorkers() {
-    while (!closed && workers.size < poolSize) {
+  function ensureWorkers(incoming = 0) {
+    // Serving threads each load a DOM runtime. Count only outstanding jobs;
+    // build pools keep their original eager start and replacement behaviour.
+    const target = startOnDemand
+      ? Math.min(poolSize, [...workers].filter(record => record.job).length + queue.length + incoming)
+      : poolSize;
+    while (!closed && workers.size < target) {
       try {
         startWorker();
       } catch (error) {
@@ -338,7 +344,7 @@ function createWorkerPool({
         return;
       }
       try {
-        ensureWorkers();
+        ensureWorkers(1);
       } catch (error) {
         reject(error);
         return;

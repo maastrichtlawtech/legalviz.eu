@@ -81,6 +81,39 @@ function writeTempXml(content) {
   return filePath;
 }
 
+test('concurrent misses share a parse only for the same language, version and probe mode', async () => {
+  let calls = 0;
+  const load = async () => ({ title: String(++calls), articles: [{}] });
+  const resolve = createParsedLawResolver({
+    prepareLawPayload: async () => { throw new ClientError('missing', 404, 'fmx_not_found'); },
+    fetchAndParseHtmlLaw: load,
+  });
+  const law = '32016R0679';
+  const [first, second, ...others] = await Promise.all([
+    resolve(law, 'ENG'), resolve(law, 'ENG'),
+    resolve(law, 'FRA'), resolve(law, 'ENG', { version: 'current' }),
+    resolve(law, 'ENG', { skipFmxProbe: true }), resolve('32024R1689', 'ENG'),
+  ]);
+  assert.equal(calls, 5);
+  assert.equal(first, second);
+  assert.equal(new Set([first, ...others]).size, 5);
+});
+
+test('failed shared parses reject all waiters and can be retried', async () => {
+  let attempts = 0;
+  const resolve = createParsedLawResolver({
+    fetchAndParseHtmlLaw: async () => {
+      if (++attempts === 1) throw new Error('transient failure');
+      return { title: 'Recovered', articles: [{}] };
+    },
+  });
+  const request = () => resolve('32016R0679', 'ENG', { skipFmxProbe: true });
+  await Promise.all([assert.rejects(request(), /transient failure/), assert.rejects(request(), /transient failure/)]);
+  assert.equal(attempts, 1);
+  assert.equal((await request()).title, 'Recovered');
+  assert.equal(attempts, 2);
+});
+
 test('resolveParsedLaw uses the HTML fallback path when skipFmxProbe is set and caches the result', async () => {
   let htmlCalls = 0;
   const resolveParsedLaw = createParsedLawResolver({

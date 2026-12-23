@@ -9,7 +9,6 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { JSDOM } = require('jsdom');
 const {
   ACT_CELEX_MAP,
   CITATION_PARSER_VERSION,
@@ -723,6 +722,7 @@ function nameFromDescription(document) {
 function parseCaseDetailsFromHtml(html) {
   if (!html || html.length < 200) return null;
 
+  const { JSDOM } = require('jsdom');
   const dom = new JSDOM(html);
   const doc = dom.window.document;
 

@@ -1,6 +1,9 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+
+const { openReadonlyDatabase } = require("./sqlite-readonly");
+
 const GRAPH_VERSION = 2;
 
 const DEFAULT_CITATION_GRAPH_PATH = path.join(__dirname, "data", "citation-graph.json");
@@ -138,8 +141,7 @@ class CitationGraphStore {
   loadFromSqlite() {
     let database = null;
     try {
-      const Database = require("better-sqlite3");
-      database = new Database(this.sqlitePath, { readonly: true, fileMustExist: true });
+      database = openReadonlyDatabase(this.sqlitePath);
       const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
       if (schemaVersion !== SQLITE_SCHEMA_VERSION) {
         database.close();

@@ -3,10 +3,13 @@ const path = require("path");
 const zlib = require("zlib");
 
 const { PersistedSearchIndex } = require("./persisted-search-index");
+const { openReadonlyDatabase } = require("./sqlite-readonly");
 const {
   determineMatchReason,
   enrichSearchRecord,
+  parseStructuralAlias,
   parseStructuredQuery,
+  structuralAliases,
 } = require("./search-ranking");
 const {
   EUROVOC_INDEX_OPTIONS,
@@ -111,6 +114,39 @@ function aliasMatches(index, key) {
   const match = index.get(key);
   if (!match) return [];
   return Array.isArray(match) ? match : [match];
+}
+
+const INTERNED_FIELDS = ["type", "date", "entryIntoForce", "endOfValidity", "celexYear", "celexNumber"];
+
+// Records are parsed row by row, so ~80k of them would each hold their own copy
+// of the same dates, EuroVoc labels and alias lists. Point equal values at one
+// copy. The shared arrays are read-only from here on.
+function createRecordCompactor() {
+  const strings = new Map();
+  const lists = new Map();
+  const intern = (value) => {
+    if (typeof value !== "string") return value;
+    const known = strings.get(value);
+    if (known !== undefined) return known;
+    strings.set(value, value);
+    return value;
+  };
+  const internList = (list) => {
+    const key = JSON.stringify(list);
+    let known = lists.get(key);
+    if (!known) lists.set(key, known = list.map(intern));
+    return known;
+  };
+  return (record) => {
+    for (const field of INTERNED_FIELDS) {
+      if (typeof record[field] === "string") record[field] = intern(record[field]);
+    }
+    if (Array.isArray(record.eurovoc)) record.eurovoc = internList(record.eurovoc);
+    if (Array.isArray(record.aliases)) {
+      const structural = structuralAliases(record);
+      record.aliases = internList(record.aliases.filter((alias) => !structural.includes(alias)));
+    }
+  };
 }
 
 const IN_FORCE_BOOST = 1.08;
@@ -466,9 +502,7 @@ class JsonLegalCacheStore {
     }
     let database = null;
     try {
-      // The standalone CLI can use JSON indexes without the native driver.
-      const Database = require("better-sqlite3");
-      database = new Database(this.fulltextPath, { readonly: true, fileMustExist: true });
+      database = openReadonlyDatabase(this.fulltextPath);
       const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
       if (schemaVersion !== FULLTEXT_SCHEMA_VERSION) {
         this.fulltextReason = `Unsupported full-text index schema ${schemaVersion}; expected ${FULLTEXT_SCHEMA_VERSION}`;
@@ -861,8 +895,10 @@ class JsonLegalCacheStore {
     this.byEli = new Map();
     this.byOfficialReference = new Map();
     this.byAlias = new Map();
+    const compactRecord = createRecordCompactor();
 
     for (const record of records) {
+      compactRecord(record);
       const celexKey = normalizeCelexLookupKey(record.celex);
       if (celexKey) {
         this.byCelex.set(celexKey, record);
@@ -902,8 +938,7 @@ class JsonLegalCacheStore {
 
   loadFromSqlite() {
     try {
-      const Database = require("better-sqlite3");
-      const database = new Database(this.sqlitePath, { readonly: true, fileMustExist: true });
+      const database = openReadonlyDatabase(this.sqlitePath);
       const schemaVersion = database.prepare("PRAGMA user_version").get().user_version;
       if (schemaVersion !== SQLITE_SCHEMA_VERSION) {
         database.close();
@@ -1402,7 +1437,7 @@ class JsonLegalCacheStore {
 
     for (const key of [parsed.normalized, parsed.compact]) {
       if (!key) continue;
-      for (const record of aliasMatches(this.byAlias, key)) {
+      for (const record of this.recordsByAlias(key)) {
         addMatch(record);
       }
     }
@@ -1413,7 +1448,7 @@ class JsonLegalCacheStore {
     // produced by broad title OR searches.
     if (!requestsHistoricalLaw(parsed)) {
       for (const key of containedAliasKeys(parsed.normalized)) {
-        for (const record of aliasMatches(this.byAlias, key)) addMatch(record);
+        for (const record of this.recordsByAlias(key)) addMatch(record);
       }
     }
 
@@ -1596,6 +1631,16 @@ class JsonLegalCacheStore {
         // and the client falls back to the weaker label when it is missing.
         entryIntoForce: law.entryIntoForce || null,
       }));
+  }
+
+  // Every record carrying the alias `key`. Structural aliases (the CELEX number,
+  // with or without the act type) are not in byAlias; see structuralAliases.
+  recordsByAlias(key) {
+    const matches = aliasMatches(this.byAlias, key);
+    const structural = parseStructuralAlias(key);
+    const record = structural && this.byCelex.get(structural.celex);
+    if (!record || (structural.type && structural.type !== record.type)) return matches;
+    return [record, ...matches];
   }
 
   getByCelex(celex) {

@@ -11,6 +11,7 @@ const {
   documentPrior,
   isNotYetInForce,
 } = require("./legal-cache-store");
+const { determineMatchReason, enrichSearchRecord, parseStructuredQuery } = require("./search-ranking");
 const { buildSqliteData } = require("./build-sqlite-data");
 const { openFulltextDatabase, FULLTEXT_SCHEMA_VERSION } = require("./fulltext-index-build");
 
@@ -888,6 +889,30 @@ test("compact indexes preserve ordered alias collisions and omit ambiguous expor
     officialRef: { "regulation|2020|124": "32020R0124" },
     celexTitle: { "32020R0123": "third", "32020R0124": "second" },
   });
+});
+
+test("structural aliases resolve through the CELEX map instead of being stored", () => {
+  const store = new JsonLegalCacheStore(fixturePath);
+  const record = (celex, type, extra = []) => enrichSearchRecord({
+    celex, type, title: null, eli: `http://data.europa.eu/eli/${celex}`, eurovoc: ["privacy", "data"], ...extra,
+  });
+  const regulation = record("32020R0123", "regulation");
+  const punctuated = record("32001D0001(01)", "decision");
+  store.indexRecords([regulation, punctuated, record("32020R0124", "regulation")], {
+    persisted: { title: {}, eurovoc: {} },
+  });
+
+  for (const key of ["32020r0123", "regulation 32020r0123", "regulation32020r0123"]) {
+    assert.equal(store.byAlias.has(key), false, key);
+    assert.deepEqual(store.recordsByAlias(key), [regulation], key);
+  }
+  assert.deepEqual(store.recordsByAlias("directive 32020r0123"), []);
+  assert.deepEqual(store.recordsByAlias("32020r9999"), []);
+  assert.equal(store.recordsByAlias("regulation").length, 2, "the act-type alias keeps its bucket");
+  assert.deepEqual(store.recordsByAlias("decision 32001d0001 01"), [punctuated]);
+  assert.equal(determineMatchReason(regulation, parseStructuredQuery("regulation 32020R0123")), "alias_exact");
+  assert.equal(regulation.eurovoc, punctuated.eurovoc, "equal topic lists share one array");
+  assert.deepEqual(regulation.eurovoc, ["privacy", "data"]);
 });
 
 test("JSON and SQLite both preserve ambiguous lookups", () => {

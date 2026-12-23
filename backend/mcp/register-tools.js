@@ -1,3 +1,4 @@
+const parse5 = require('parse5');
 const { z } = require('zod');
 
 const { ClientError, requireCitationGraph, validateLang } = require('../shared/api-utils');
@@ -12,8 +13,8 @@ const {
 } = require('../search/fulltext-errors');
 
 const BLOCK_TAGS = new Set([
-  'P', 'DIV', 'LI', 'TR', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
-  'BLOCKQUOTE', 'SECTION', 'ARTICLE', 'UL', 'OL', 'TABLE', 'THEAD', 'TBODY',
+  'p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  'blockquote', 'section', 'article', 'ul', 'ol', 'table', 'thead', 'tbody',
 ]);
 
 /**
@@ -21,21 +22,26 @@ const BLOCK_TAGS = new Set([
  * into readable plain text with block-level line breaks. Models consume text,
  * not markup, and the raw HTML carries footnote/cross-ref anchors that only
  * add noise.
+ *
+ * Uses parse5, the parser inside jsdom, directly. It builds the same tree, but
+ * loading jsdom here would keep its whole DOM runtime resident in the serving
+ * process, which otherwise leaves DOM work to the parser workers.
  */
 function htmlToText(html) {
   if (!html || typeof html !== 'string') return '';
-  const { JSDOM } = require('jsdom');
-  const dom = new JSDOM(`<!DOCTYPE html><body>${html}</body>`);
-  const { document, Node } = dom.window;
+  const document = parse5.parse(`<!DOCTYPE html><body>${html}</body>`, { scriptingEnabled: false });
+  const root = document.childNodes.find((node) => node.tagName === 'html');
+  const body = root?.childNodes.find((node) => node.tagName === 'body');
+  if (!body) return '';
   let out = '';
 
   function walk(node) {
     for (const child of node.childNodes) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        out += child.textContent;
-      } else if (child.nodeType === Node.ELEMENT_NODE) {
+      if (child.nodeName === '#text') {
+        out += child.value;
+      } else if (child.tagName) {
         const tag = child.tagName;
-        if (tag === 'BR') {
+        if (tag === 'br') {
           out += '\n';
           continue;
         }
@@ -47,7 +53,7 @@ function htmlToText(html) {
     }
   }
 
-  walk(document.body);
+  walk(body);
   return out
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')

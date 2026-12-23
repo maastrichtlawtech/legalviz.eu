@@ -403,6 +403,14 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: 'Internal server error' });
 });
 
+// Loading the stores leaves ~90 MB of garbage in half-empty heap pages, and V8
+// collects only when the process allocates: a server that starts and then sits
+// idle would hold all of it. An ordinary gc() frees the objects but keeps most
+// of the pages; the last-resort flavour also compacts the heap and returns them
+// to the system. It takes ~0.1 s, before the first request is accepted. `gc`
+// exists only under --expose-gc, which the Dockerfile passes.
+global.gc?.({ type: 'major', flavor: 'last-resort' });
+
 const server = app.listen(PORT, () => {
   console.log(`EUR-Lex FMX API running on port ${PORT}`);
   console.log(`MCP endpoint: POST /mcp (Streamable HTTP)`);

@@ -158,4 +158,5 @@ ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 
 ENV NODE_ENV=production
 EXPOSE 3000
-CMD ["node", "server.js"]
+# server.js collects the garbage from loading its data once, before it listens.
+CMD ["node", "--expose-gc", "server.js"]

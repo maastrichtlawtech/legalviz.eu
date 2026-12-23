@@ -33,6 +33,7 @@ const {
 } = require('./shared/api-utils');
 const { CapacityError, createSemaphore } = require('./shared/concurrency');
 const { createAnalytics } = require('./shared/analytics');
+const { evictFromFileCache } = require('./shared/file-cache');
 const { createIdleGcMiddleware, returnFreeHeap } = require('./shared/idle-gc');
 
 const app = express();
@@ -412,6 +413,9 @@ app.use((err, req, res, next) => {
 // Loading modules and stores leaves garbage that a server sitting idle after
 // startup would otherwise hold. Collect it before the first request is accepted.
 returnFreeHeap();
+// Startup reads part of data.sqlite (index terms, counts). An idle server does
+// not need those pages cached; searches read back what they use.
+if (legalCacheStore.sqlitePath) evictFromFileCache([legalCacheStore.sqlitePath]);
 
 const server = app.listen(PORT, () => {
   console.log(`EUR-Lex FMX API running on port ${PORT}`);
